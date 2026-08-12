@@ -1,41 +1,43 @@
 'use strict';
 export { DataItem, DataCollection };
 import { createHash, getRandomValues } from 'node:crypto';
+import { isObject } from "./checks.js";
 import { b64ToStr, hexToB64u } from "./encoding.js";
-import { deepCopy, jsonToObj, objToB64 } from "./objects.js";
-import { ignore } from "./processing.js";
+import { objContains, objDeepCopy, jsonToObj, objToB64 } from "./objects.js";
 class DataItem {
     #data;
     #ddat;
-    _id;
-    constructor(data, id, ddat = Symbol()) {
-        this.#data = deepCopy(data);
+    #id;
+    constructor(data, id, ddat = Symbol('DataItem')) {
+        if (!isObject(data))
+            throw TypeError('Invalid data: not an object');
+        this.#data = objDeepCopy(data);
         if (id) {
-            this._id = id;
+            this.#id = id;
         }
         else {
-            this._id = hexToB64u(generateId());
+            this.#id = hexToB64u(generateId());
         }
         this.#ddat = ddat;
+    }
+    get id() {
+        return this.#id;
     }
     getDataReference(ddat) {
         if (ddat === this.#ddat)
             return this.#data;
     }
-    static deserialize(data, id, ...args) {
-        ignore(args);
+    static deserialize(data, id) {
         return this.fromJson(b64ToStr(data), id);
     }
-    static fromJson(data, id, ...args) {
-        ignore(args);
+    static fromJson(data, id) {
         return this.fromObject(jsonToObj(data), id);
     }
-    static fromObject(data, id, ...args) {
-        ignore(args);
+    static fromObject(data, id) {
         return new this(data, id);
     }
     getId() {
-        return this._id;
+        return this.#id;
     }
     serialize() {
         return objToB64(this.#data);
@@ -44,13 +46,22 @@ class DataItem {
         return JSON.stringify(this.#data);
     }
     toObject() {
-        return deepCopy(this.#data);
+        return objDeepCopy(this.#data);
+    }
+    has(key) {
+        return Object.hasOwn(this.#data, key);
+    }
+    match(query) {
+        return objContains(this.#data, query);
     }
 }
 class DataCollection {
     #collection;
     constructor(collection) {
         this.#collection = collection;
+    }
+    get size() {
+        return +this.#collection.size;
     }
     static create() {
         return new this(new Map());
@@ -119,6 +130,14 @@ class DataCollection {
     }
     remove(id) {
         return this.#collection.delete(id);
+    }
+    query(query) {
+        const result = [];
+        this.#collection.forEach((item, id) => {
+            if (item.match(query))
+                result.push(item);
+        });
+        return result;
     }
 }
 function generateId() {

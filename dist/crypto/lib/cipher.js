@@ -49,6 +49,8 @@ async function deriveKey(ikm, method, info, version = WfVersion.v1) {
 function compileCryptoParams() {
     const params = {};
     for (const method of Object.values(WfCryptoMethod)) {
+        if (method === WfCryptoMethod.none)
+            continue;
         params[method] = {};
         {
             const version = WfVersion.v1;

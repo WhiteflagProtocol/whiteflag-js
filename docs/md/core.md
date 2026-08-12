@@ -17,22 +17,23 @@ This description provides a generic overview of the Whiteflag core package.
 Please refer to the [WFJSL TypeDoc documentation](../typedoc) for a detailed
 description of all classes and functions.
 
-## Originators and Accounts
+## Participants and Accounts
 
-An originator is a person or organization sending Whiteflag messages. An
-originator may use one or more blockchain accounts to send messages. Some
+A participant is a person or organization using the Whiteflag protocol. A
+participant may use one or more blockchain accounts to send messages. Some
 blockchains lack the concept of an account, whereas Whiteflag assumes an
-identifiable originator that has an account on a blockchain. An account for
-Whiteflag is nothing else than a key pair for signing blockchain transactions,
-with some related information, e.g. an address, balance etc.
+originator of Whiteflag messages that is identifiable by an account on a
+blockchain. An account for Whiteflag is nothing else than a key pair for
+signing blockchain transactions, with some related information,
+e.g. an address, balance etc.
 
-The `core/account` and `core/originator` modules define the following classes
-to represent accounts and originators:
+The `core/account` and `core/participant` modules define the following classes
+to represent participants and their accounts:
 
-| Class          | Purpose                                                                                |
-|----------------|----------------------------------------------------------------------------------------|
-| `WfOriginator` | representation of an originator that contains its name and accounts of an organization |
-| `WfAccount`    | representation of a blockchain account that holds its address and key pair             |
+| Class           | Purpose                                                                                |
+|-----------------|----------------------------------------------------------------------------------------|
+| `WfParticipant` | representation of a participant that contains its name and accounts of an organization |
+| `WfAccount`     | representation of a blockchain account that holds its address and key pair             |
 
 ## Authentication
 

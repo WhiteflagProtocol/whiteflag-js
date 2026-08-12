@@ -11,7 +11,7 @@ export {
 import { WfVersion, WfAuthMethod, noNumber, noString } from '@whiteflagprotocol/common';
 import { ByteArray, hexToU8a } from '@whiteflagprotocol/util';
 
-/* Module imports */
+/* Package modules */
 import { hkdf } from './hash.ts';
 
 /* Whiteflag specification */
@@ -40,7 +40,7 @@ async function deriveToken(secret: ByteArray,
                            version = WfVersion.v1
                         ): Promise<Uint8Array> {
     /* Derive token based on authentication method */
-    switch (method) {
+    switch (method) {   // NOSONAR typescript:S1301
         case WfAuthMethod.SECRET: {
             /* Derive token with HKDF */
             const salt = hexToU8a(PARAMS[method][version].salt || noString('salt for token derivation'));

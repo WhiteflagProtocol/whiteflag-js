@@ -5,23 +5,25 @@
  */
 export {
     DataItem,
-    DataCollection
+    DataId,
+    DataCollection,
+    CollectionData
 };
 
 /* Dependecies */
 import { createHash, getRandomValues } from 'node:crypto';
 
-/* Module imports */
+/* Package modules */
+import { isObject } from './checks.ts';
 import { b64ToStr, hexToB64u } from './encoding.ts';
-import { deepCopy, jsonToObj, objToB64 } from './objects.ts';
-import { ignore } from './processing.ts';
-import { Base64, Json, Serializable } from './types.ts';
+import { objContains, objDeepCopy, jsonToObj, objToB64 } from './objects.ts';
+import { Base64, Json, SerializableObject } from './types.ts';
 
 /* MODULE DECLARATIONS */
 /** A unique value to identify a data item */
-export type DataId = string;
+type DataId = string;
 /** The data collection object structure */
-export type CollectionData = { [key: DataId]: Serializable; };
+type CollectionData = { [key: DataId]: SerializableObject; };
 
 /**
  * A generic data item
@@ -29,7 +31,7 @@ export type CollectionData = { [key: DataId]: Serializable; };
  * @remarks This is a generic class to derive child classes from
  * for specific data items.
  */
-class DataItem<D extends Serializable> {
+class DataItem<D extends SerializableObject> {  // NOSONAR typescript:S2933
     /* CLASS PROPERTIES */
     /** The data stored in this data item */
     readonly #data: D;
@@ -37,7 +39,7 @@ class DataItem<D extends Serializable> {
     readonly #ddat: Symbol;
     /** A randomly generated unique id; may be overwritten
      *  by the constructor with a more meaningful unique id */
-    protected _id: DataId;
+    #id: DataId;
 
     /* CONSTRUCTOR */
     /**
@@ -46,14 +48,27 @@ class DataItem<D extends Serializable> {
      * @param id a unique identifier for the data item; automatically generated if not specified
      * @param ddat a direct data acces stoken for access to the private data property
      */
-    constructor(data: D, id?: DataId, ddat = Symbol()) {
-        this.#data = deepCopy(data);
+    constructor(data: D, id?: DataId, ddat = Symbol('DataItem')) {
+        /* Check data structure and store data */
+        if (!isObject(data)) throw TypeError('Invalid data: not an object');
+        this.#data = objDeepCopy(data) as D;
+
+        /* Set identifier */
         if (id) {
-            this._id = id;
+            this.#id = id;
         } else {
-            this._id = hexToB64u(generateId());
+            this.#id = hexToB64u(generateId());
         }
+        /* Set data access token */
         this.#ddat = ddat;
+    }
+
+    /* PUBLIC PROPERTY GETTERS */
+    /**
+     * The unique data item identifier
+     */
+    get id(): DataId {
+        return this.#id;
     }
 
     /* SPECIAL METHODS */
@@ -74,8 +89,7 @@ class DataItem<D extends Serializable> {
      * @param id a unique identifier for the data item; automatically generated if not specified
      * @returns a new data item
      */
-    public static deserialize(data: Base64, id: DataId, ...args: any): DataItem<Serializable> {
-        ignore(args);
+    public static deserialize(data: Base64, id: DataId): DataItem<SerializableObject> {
         return this.fromJson(b64ToStr(data), id);
     }
     /**
@@ -84,9 +98,8 @@ class DataItem<D extends Serializable> {
      * @param id a unique identifier for the data item; automatically generated if not specified
      * @returns a new data item
      */
-    public static fromJson(data: Json, id?: DataId, ...args: any): DataItem<Serializable> {
-        ignore(args);
-        return this.fromObject(jsonToObj(data) as Serializable, id);
+    public static fromJson(data: Json, id?: DataId): DataItem<SerializableObject> {
+        return this.fromObject(jsonToObj(data) as SerializableObject, id);
     }
     /**
      * Creates a data item from a plain JavaScript object
@@ -94,8 +107,7 @@ class DataItem<D extends Serializable> {
      * @param id a unique identifier for the data item; automatically generated if not specified
      * @returns a new data item
      */
-    public static fromObject(data: Serializable, id?: DataId, ...args: any): DataItem<Serializable> {
-        ignore(args);
+    public static fromObject(data: SerializableObject, id?: DataId): DataItem<SerializableObject> {
         return new this(data, id);
     }
 
@@ -105,7 +117,7 @@ class DataItem<D extends Serializable> {
      * @returns the data item identifier
      */
     public getId(): DataId {
-        return this._id;
+        return this.#id;
     }
     /**
      * Converts the data item into a base64 encoded JSON serialized object
@@ -126,7 +138,24 @@ class DataItem<D extends Serializable> {
      * @returns a plain JavaScript object data item
      */
     public toObject(): D {
-        return deepCopy(this.#data);
+        return objDeepCopy(this.#data) as D;
+    }
+    /**
+     * Checks if a data property exists in the data item
+     * @param key the key of the data property in the data item's structure
+     * @returns `true` if the property exists, else `false`
+     */
+    public has(key: string): boolean {
+        return Object.hasOwn(this.#data, key);
+    }
+    /**
+     * Tests if data item matches the query
+     * @param query a query with none, one or more properties and values of the data item's data structure
+     * @returns `true` if the data item matches the query, else false
+     * @todo Test data item match function
+     */
+    public match(query: SerializableObject): boolean {
+        return objContains(this.#data, query);
     }
 }
 /**
@@ -134,8 +163,9 @@ class DataItem<D extends Serializable> {
  * @template I the data item class stored in this collection
  * @remarks This is a generic class to derive child classes from
  * for specific collections.
+ * @todo Add data item query functions
  */
-class DataCollection<I extends DataItem<Serializable>> {
+class DataCollection<I extends DataItem<SerializableObject>> {
     /* CLASS PROPERTIES */
     /** The data items stored in this collection */
     readonly #collection: Map<DataId,I>;
@@ -149,12 +179,20 @@ class DataCollection<I extends DataItem<Serializable>> {
         this.#collection = collection;
     }
 
+    /* PUBLIC PROPERTY GETTERS */
+    /**
+     * The size of the data collection
+     */
+    get size(): number {
+        return +this.#collection.size;
+    }
+
     /* STATIC FACTORY METHODS */
     /**
      * Creates a data collection from a JSON serialized object
      * @returns a new data collection
      */
-    public static create(): DataCollection<DataItem<Serializable>> {
+    public static create(): DataCollection<DataItem<SerializableObject>> {
         return new this(new Map());
     }
     /**
@@ -162,8 +200,8 @@ class DataCollection<I extends DataItem<Serializable>> {
      * @param collection a JSON data collection with base64 encoded data items
      * @returns a new data collection
      */
-    public static deserialize(collection: Json): DataCollection<DataItem<Serializable>> {
-        const map: Map<DataId,DataItem<Serializable>> = new Map();
+    public static deserialize(collection: Json): DataCollection<DataItem<SerializableObject>> {
+        const map: Map<DataId,DataItem<SerializableObject>> = new Map();
 
         /* Run through entries and deserialize each data item */
         for (const [id, data] of Object.entries(jsonToObj(collection))) {
@@ -181,7 +219,7 @@ class DataCollection<I extends DataItem<Serializable>> {
      * @param collection a JSON serialized data collection
      * @returns a new data collection
      */
-    public static fromJson(collection: Json): DataCollection<DataItem<Serializable>> {
+    public static fromJson(collection: Json): DataCollection<DataItem<SerializableObject>> {
         return this.fromObject(jsonToObj(collection) as CollectionData);
     }
     /**
@@ -189,8 +227,8 @@ class DataCollection<I extends DataItem<Serializable>> {
      * @param collection a plain JavaScript object data collection
      * @returns a new data collection
      */
-    public static fromObject(collection: CollectionData): DataCollection<DataItem<Serializable>> {
-        const map: Map<DataId,DataItem<Serializable>> = new Map();
+    public static fromObject(collection: CollectionData): DataCollection<DataItem<SerializableObject>> {
+        const map: Map<DataId,DataItem<SerializableObject>> = new Map();
 
         /* Run through entries of the object and add data items */
         for (const [id, data] of Object.entries(collection)) {
@@ -283,6 +321,19 @@ class DataCollection<I extends DataItem<Serializable>> {
      */
     public remove(id: DataId): boolean {
         return this.#collection.delete(id);
+    }
+    /**
+     * Queries the collection and returns the matching data items
+     * @param query 
+     * @returns an array with the matching data items
+     * @todo Review and test the function
+     */
+    public query(query: SerializableObject): Array<I> {
+        const result: Array<I> = [];
+        this.#collection.forEach((item, id) => {
+            if (item.match(query)) result.push(item);
+        });
+        return result;
     }
 }
 

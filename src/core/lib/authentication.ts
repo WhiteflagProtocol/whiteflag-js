@@ -15,12 +15,11 @@ export {
 /* Dependencies */
 import { Blockchain, WfVersion, WfAuthMethod, WfProtocolError, WfErrorCode, handleError } from '@whiteflagprotocol/common';
 import { deriveToken } from '@whiteflagprotocol/crypto';
-import { ByteArray, Jws, JwsHeader, JwsPayload } from '@whiteflagprotocol/util';
-import { arrayEquals, b64uToU8a, strToU8a, u8aToB64u } from '@whiteflagprotocol/util';
+import { ByteArray, Jws, JwsHeader, JwsPayload, arrayEquals, objHasNot, b64uToU8a, strToU8a, u8aToB64u } from '@whiteflagprotocol/util';
 
-/* Module imports */
+/* Package modules */
 import { WfAccount } from './account.ts';
-import { WfOriginator } from './originator.ts';
+import { WfParticipant } from './participant.ts';
 
 /* MODULE DECLARATIONS */
 /**
@@ -57,11 +56,11 @@ class WfSignature extends Jws {
  * Creates a Whiteflag authentication signature for authentication method 1
  * @param blockchain the blockchain for which the account is authenticated
  * @param account the account used by the originator
- * @param originator the originator to be authenticated
+ * @param originator the participant to be authenticated
  * @param url the URL used to publish the authentication signature
  * @returns a JWS used as the Whiteflag authentication signature
  */
-async function createAuthSignature(blockchain: Blockchain, account: WfAccount, originator: WfOriginator, url: URL): Promise<WfSignature> {
+async function createAuthSignature(blockchain: Blockchain, account: WfAccount, originator: WfParticipant, url: URL): Promise<WfSignature> {
     /* Check if own account */
     if (!account.isSelf()) {
         throw new WfProtocolError(`Cannot create signature without private key of account ${account.getAddress()}`, null, WfErrorCode.SIGNATURE);
@@ -113,17 +112,17 @@ async function validateAuthSignature(blockchain: Blockchain, account: WfAccount,
     let errors: string[] = [];
 
     /* Check JWS payload */
-    if (!Object.hasOwn(signature.payload, 'addr')) {
+    if (objHasNot(signature?.payload, 'addr')) {
         errors.push('Missing address in signature payload');
     } else if (signature.payload.addr !== account.getAddress()) {
         errors.push('Signature address does not match account address');
     }
-    if (!Object.hasOwn(signature.payload, 'url')) {
+    if (objHasNot(signature?.payload, 'url')) {
         errors.push('Missing URL in signature payload');
     } else if (signature.payload.url !== url.toString()) {
         errors.push('Signature URL does not match provided URL');
     }
-    if (!Object.hasOwn(signature.payload, 'orgname')) {
+    if (objHasNot(signature?.payload, 'orgname')) {
         errors.push('Missing originator name in signature payload');
     }
     /* Get public key */

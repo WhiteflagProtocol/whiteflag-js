@@ -3,13 +3,13 @@
  * @summary Whiteflag JS core account module
  */
 export { WfAccount, WfAccountData };
-import { Address, Blockchain } from '@whiteflagprotocol/common';
+import { Address, Blockchain, TransactionHash } from '@whiteflagprotocol/common';
 import { KeyId } from '@whiteflagprotocol/crypto';
-import { ByteArray, Base64, DataItem, Hex, Json, Serializable } from '@whiteflagprotocol/util';
+import { ByteArray, Base64, DataItem, Hex, Json, SerializableObject } from '@whiteflagprotocol/util';
 /**
- * Whiteflag account data structure as used by the `WfOriginator` class
+ * Whiteflag account data structure as used by the `WfAccount` class
  */
-interface WfAccountData extends Serializable {
+interface WfAccountData extends SerializableObject {
     /** The name identifying the blockchain of the account */
     readonly blockchain: string;
     /** The address of the account */
@@ -20,8 +20,16 @@ interface WfAccountData extends Serializable {
     readonly publicKey?: Hex;
     /** The identifier of the private key of the account */
     readonly privateKeyId?: KeyId;
+    /** Indicates whether the account is authenticated */
+    authMessages: TransactionHash[];
     /** The balance of the account */
     balance?: number;
+    /** The identifier of the pre-sahered encryption
+     *  key of the participant */
+    pskId?: KeyId;
+    /** The identifier of the pre-shared secret for
+     *  authentication of the participant */
+    pssId?: KeyId;
     /** The identifier of the private ECDH key for encryption key negotiation */
     privateCryptoEcdhKeyId?: KeyId;
     /** The public ECDH key for encryption key negotiation */
@@ -32,12 +40,12 @@ interface WfAccountData extends Serializable {
     publicAuthEcdhKey?: Hex;
 }
 /**
- * An account used by an originator to send Whiteflag messages
+ * An account used by a participant to send Whiteflag messages
  * @wfversion v1-draft.7
  * @wfreference 2.4.1.2 Originator and Account
  * @remarks This class represents a blockchain account.
  * Note that some blockchains lack the concept of an account, whereas
- * Whiteflag assumes an identifiable originator that has one or more accounts
+ * Whiteflag assumes an identifiable participant that has one or more accounts
  * on a blockchain. An account for Whiteflag is nothing else than a key pair
  * for signing blockchain transactions, with some related information,
  * e.g. an address, balance etc.
@@ -51,6 +59,22 @@ declare class WfAccount extends DataItem<WfAccountData> {
      * a static factory method should be used.
      */
     constructor(data: WfAccountData);
+    /**
+     * Indicates if this is an own account, i.e. if it holds a private key
+     */
+    get self(): boolean;
+    /**
+     * The blockchain address of the account
+     */
+    get address(): Address;
+    /**
+     * The blockchain name of the account
+     */
+    get blockchain(): string;
+    /**
+     * Indicates if the account has at least one valid authentication message
+     */
+    get authenticated(): boolean;
     /**
      * Deserializes the blockchain account data
      * @param data the base64 encoded JSON serialized account data
@@ -170,13 +194,13 @@ declare class WfAccount extends DataItem<WfAccountData> {
      * @wfreference 5.2.2 Encryption Key and Authentication Token Negotiation
      * @remarks An ECDH public key may only be set for other accounts
      */
-    setPublicCryptoEcdhKey(ecdhPublicKey: Hex): this;
+    setCryptoEcdhPubKey(ecdhPublicKey: Hex): this;
     /**
      * Gets the public public ECDH key for shared encryption secret negotiation
      * @returns the hexedecimal public ECDH key, or `null` if not available
      * @wfreference 5.2.2 Encryption Key and Authentication Token Negotiation
      */
-    getPublicCryptoEcdhKey(): ByteArray | null;
+    getCryptoEcdhPubKey(): ByteArray | null;
     /**
      * Stores the public public ECDH key for shared authentication secret negotiation
      * @param ecdhPublicKey the hexedecimal public ECDH key
@@ -184,11 +208,11 @@ declare class WfAccount extends DataItem<WfAccountData> {
      * @wfreference 5.2.2 Encryption Key and Authentication Token Negotiation
      * @remarks An ECDH public key may only be set for other accounts
      */
-    setPublicAuthEcdhKey(ecdhPublicKey: Hex): this;
+    setAuthEcdhPubKey(ecdhPublicKey: Hex): this;
     /**
      * Gets the public public ECDH key for shared authentication secret negotiation
      * @returns the hexedecimal public ECDH key, or `null` if not available
      * @wfreference 5.2.2 Encryption Key and Authentication Token Negotiation
      */
-    getPublicAuthEcdhKey(): ByteArray | null;
+    getAuthEcdhPubKey(): ByteArray | null;
 }

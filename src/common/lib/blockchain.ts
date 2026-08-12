@@ -4,20 +4,25 @@
  * @summary Whiteflag JS common blockchain interface module
  */
 export {
+    Address,
+    Block,
     Blockchain,
     BlockchainConfigData,
     BlockchainStatusData,
-    TransactionData
+    TransactionData,
+    TransactionHash
 };
 
 /* Dependencies */
-import { ByteArray, Hex, posixtime, Serializable, serializable } from '@whiteflagprotocol/util';
+import { ByteArray, Hex, posixtime, serializable, SerializableObject } from '@whiteflagprotocol/util';
 
 /* MODULE DECLARATIONS */
 /** A blockchain address in the encoding specified for that blockchain */
-export type Address = string;
+type Address = string;
+/** The hexadecimal hash of a blockchian transaction */
+type TransactionHash = Hex;
 /** A block is defined as an array with transactions */
-export type Block = Array<TransactionData>;
+type Block = Array<TransactionData>;
 
 /**
  * The blockchain used to send Whiteflag messages
@@ -168,7 +173,7 @@ interface Blockchain {
 /**
  * Blockchain configuration data structure
  */
-interface BlockchainConfigData extends Serializable {
+interface BlockchainConfigData extends SerializableObject {
     /* Additional configuration paramters are alloweed */
     [key: string]: serializable;
     /** The name of the blockchain */
@@ -207,7 +212,7 @@ interface BlockchainConfigData extends Serializable {
 /**
  * Blockchain current status data structure
  */
-interface BlockchainStatusData extends Serializable {
+interface BlockchainStatusData extends SerializableObject {
     /** The name of the blockchain */
     name: string;
     /** The blockchain node URL */
@@ -224,7 +229,7 @@ interface BlockchainStatusData extends Serializable {
 /**
  * Blockchain transaction data structure
  */
-interface TransactionData extends Serializable {
+interface TransactionData extends SerializableObject {
     /** The name of the blockchain */
     blockchain: string;
     /** Indicates if the transaction was successful */
@@ -236,7 +241,7 @@ interface TransactionData extends Serializable {
     /** The address of the receiving account */
     receiver?: Address;
     /** The hexadecimal encoded transaction hash */
-    hash?: Hex;
+    hash?: TransactionHash;
     /** The block number of the transaction */
     block?: number;
     /** The index of the transaction in the block */

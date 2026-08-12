@@ -2,12 +2,12 @@
  * @module crypto/keystore
  * @summary Whiteflag JS cryptographic keystore module
  */
-export { KeyStoreCtrl, KeyStoreAccess, getWfKeyId };
-import { WfKeyType } from '@whiteflagprotocol/common';
+export { KeyId, KeyStoreCtrl, KeyStoreAccess, getWfKeyId, getWfSharedId };
+import { Address, WfKeyType } from '@whiteflagprotocol/common';
 import { ByteArray, Base64url } from '@whiteflagprotocol/util';
 import { EncryptedData } from './encrypt.ts';
 /** A unique value to identify a key in the keystore */
-export type KeyId = Base64url;
+type KeyId = Base64url;
 /**
  * The keystore access control to import and export cryptographic keys and secrets
  * @remarks The Whiteflag keystore is not directly accessible. This singleton
@@ -113,3 +113,16 @@ declare class KeyStoreAccess {
  * classes and functions create the key identifier in a similar manner.
  */
 declare function getWfKeyId(type: WfKeyType, info: string, length?: number): Promise<KeyId>;
+/**
+ * Creates a unique identifier for a shared key or secret in the vault
+ * @param type the type of the key or secret, i.e. its usage for Whiteflag
+ * @param address1 the address of the originating account
+ * @param address2 the address of the receiving account
+ * @param length the length of the key id, default is 16 bytes (128 bits)
+ * @returns the base64url key id
+ * @remarks Any unique base64url value works as a key identifier for the
+ * keystore, but this function is to ensure that all Whiteflag packages,
+ * classes and functions create the identifier for a key or secret shared
+ * between two accounts in a similar manner.
+ */
+declare function getWfSharedId(type: WfKeyType, address1: Address, address2: Address, length?: number): Promise<KeyId>;

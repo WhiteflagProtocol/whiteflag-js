@@ -114,7 +114,7 @@ To use the `WfErrorCode` enum defines the following error codes
 used by the `WfProtocolError` class:
 
 * `WF_PROTOCOL_ERROR`: generic Whiteflag protocol error (default)
-* `WF_METAHEADER_ERROR`: incorrect Whiteflag message metadata
+* `WF_METADATA_ERROR`: incorrect Whiteflag message metadata
 * `WF_FORMAT_ERROR`: Whiteflag message format error
 * `WF_REFERENCE_ERROR`: Whiteflag message reference error
 * `WF_AUTH_ERROR`: Whiteflag message authentication error

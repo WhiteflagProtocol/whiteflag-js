@@ -20,14 +20,13 @@ import testVector from './data/tv-431-blockchain-transactions.json' with { type:
 const BCNAME = bcConfig.testchain.name;
 
 /* TEST SCRIPT */
-testCase('Test case 431: Main blockchain transaction functionality', function() {
+testCase('Test Case 431: Main blockchain transaction functionality', function() {
     testCase('Message extraction from transaction data', function() {
         assertion(' 1a. should return null if no message in transaction', async function() {
             const message = extractMessage(testVector.transactions[0]);
             if (!message) return strictEqual(message, testVector.transactions[0].$type);
             await message.decode();
             strictEqual(message.isValid(), false);
-            return;
         });
         assertion(' 1b. should correctly extract message and metadata from transaction', async function() {
             const message = extractMessage(testVector.transactions[1]);
@@ -39,7 +38,6 @@ testCase('Test case 431: Main blockchain transaction functionality', function() 
             await message.decode();
             strictEqual(message.isValid(), true);
             strictEqual(message.getType(), testVector.transactions[1].$type);
-            return;
         });
         assertion(' 1c. should correctly extract message and metadata from transaction', async function() {
             const message = extractMessage(testVector.transactions[2]);
@@ -50,7 +48,6 @@ testCase('Test case 431: Main blockchain transaction functionality', function() 
             await message.decode();
             strictEqual(message.isValid(), true);
             strictEqual(message.getType(), testVector.transactions[2].$type);
-            return;
         });
     });
     const testchain = new Blockchain(BCNAME);
@@ -67,7 +64,6 @@ testCase('Test case 431: Main blockchain transaction functionality', function() 
             /* Check message */
             await message.decode();
             strictEqual(message.isValid(), true);
-            return;
         });
     });
 });

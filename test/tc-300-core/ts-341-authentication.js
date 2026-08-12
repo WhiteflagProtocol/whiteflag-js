@@ -15,7 +15,7 @@ import { Blockchain } from  '../lib/t-blockchain.js';
 
 /* Functions to test */
 import {
-    WfOriginator,
+    WfParticipant,
     WfSignature,
     createAuthSignature,
     isValidAuthSignature,
@@ -26,7 +26,7 @@ import {
 import testVector from './data/tv-341-authentication.json' with { type: 'json' };
 
 /* TEST SCRIPT */
-testCase('Test case 341: Core authentication module', function() {
+testCase('Test Case 341: Core authentication module', function() {
     testCase('Whiteflag authentication signatures (method 1)', function() {
         const testchainA = new Blockchain('A', 'ES256');
         assertion(' 1a. should correctly verify existing valid signature', async function() {
@@ -78,7 +78,7 @@ testCase('Test case 341: Core authentication module', function() {
             const testchainB = new Blockchain('B', 'Ed25519');
             const account = await Account.create(testchainB);
             const signurl = new URL(testVector['2'].url);
-            const originator = new WfOriginator({
+            const originator = new WfParticipant({
                 name: testVector['2'].orgname,
                 accounts: [ account.getAddress() ]
             });

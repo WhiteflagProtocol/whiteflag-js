@@ -4,8 +4,13 @@
  * @summary Whiteflag JS objects utility module
  */
 export {
-    objectHas,
-    deepCopy,
+    objHas,
+    objHasNot,
+    objIsEmpty,
+    objContains,
+    objDeepEquals,
+    objDeepClone,
+    objDeepCopy,
     objToJson,
     objToMap,
     objToB64,
@@ -22,10 +27,11 @@ export {
     u8aToMap
 };
 
-/* Module imports */
+/* Package modules */
+import { arrayDeepEquals } from './arrays.ts';
+import { isArray, isObject } from './checks.ts';
 import { b64ToStr, b64uToStr, strToB64, strToB64u, strToU8a, u8aToStr } from './encoding.ts';
-import { ByteArray, Base64, Base64url, Json } from './types.ts';
-import { isObject } from './types.ts';
+import { ByteArray, Base64, Base64url, Json, Serializable, SerializableArray, SerializableObject, serializable, primitive } from './types.ts';
 
 /* Constants */
 const illegalKeys = new Set(['__proto__', 'constructor', 'prototype']);
@@ -36,54 +42,127 @@ const illegalKeys = new Set(['__proto__', 'constructor', 'prototype']);
  * @param obj the object to check
  * @param key the name of the property
  * @returns `true` if property exists, else `false`
+ * @throws if first argument is not an object
  */
-function objectHas(obj: Object, key: string): boolean {
-    return (isObject(obj) && Object.hasOwn(obj, key));
+function objHas(obj: object, key: string): boolean {
+    if (!isObject(obj)) throw new TypeError('Not an object');
+    return Object.hasOwn(obj, key);
 }
 /**
- * Provides a plain serializable deep copy of an object
- * @param entity the object to copy
- * @returns a plain JavaScript object with a deep copy of the entity
- * @remarks Copies of objects created by this functions are without any
+ * Checks if an object does not have a property identified by key
+ * @param obj the object to check
+ * @param key the name of the missing property
+ * @returns `true` if property does not exists, else `false`
+ * @throws if first argument is not an object
+ */
+function objHasNot(obj: object, key: string): boolean {
+    if (!isObject(obj)) throw new TypeError('Not an object');
+    return !Object.hasOwn(obj, key);
+}
+/**
+ * Checks if an object is empty
+ * @param obj the object to check
+ * @returns `true` if empty, else `false`
+ * @throws if not an object
+ */
+function objIsEmpty(obj: object): boolean {
+    if (!isObject(obj)) throw new TypeError('Not an object');
+    return (Object.keys(obj).length === 0);
+}
+/**
+ * Checks if one object (the superset) fully contains an other object (the subset)
+ * @param obj the superset object that may contain of the subset object
+ * @param sub the subset object that may be contained by the the superset object
+ * @returns `true` if the superset fully contains the subset, else `false`
+ */
+function objContains(obj: SerializableObject | {}, sub: SerializableObject | {}): boolean {
+    /* Empty object is always a subset, non-empty query is a superset of empty object */
+    if (objIsEmpty(sub)) return true;
+    if (objIsEmpty(obj)) return false;
+  
+    /* Check the keys of the subset */
+    const keys = Object.keys(sub) as (keyof typeof sub)[];
+    for (const k of keys) {
+        if (!Object.hasOwn(obj, k)) return false;
+        if (!objContainsObj(obj[k], sub[k])) return false;
+    }
+    return true;
+}
+/**
+ * Deeply compares serializable objects by value for equality
+ * @param obj1 the first object
+ * @param obj2 the second object 
+ * @returns `true` if deeply equal, else `false`
+ */
+function objDeepEquals(obj1: Serializable, obj2: Serializable): boolean {
+    /* Deal with primitives, equal references and null */
+    if (obj1 === obj2) return true;
+    if (obj1 === null || obj2 === null) return false;
+
+    /* Compare objects */
+    if (typeof obj1 === 'object' && typeof obj2 === 'object') {
+        return objDeepEqualsObj(obj1, obj2);
+    }
+    return false;
+}
+/**
+ * Creates a deep clone of a serializable object
+ * @param obj the object to copy
+ * @returns a deep clone of the object
+ * @remarks This is a type-safe wrapper for the native JavaScript
+ * `structuredClone` function. Use `objDeepCopy` if the original object
+ * is not, or unknown to be, serializable.
+ */
+function objDeepClone(obj: Serializable): Serializable {
+    return structuredClone(obj);
+}
+/**
+ * Creates a serializable deep copy of an object
+ * @param obj the object to copy
+ * @returns  a plain serializable deep copy of the object
+ * @remarks Copies of objects created by this function are without any
  * inherited properties to prevent prototype poisoning. Complex objects
  * (Map, Set, Date, RegExp) are converted to plain objects or a primitive
  * value, allowing the deep copy to be serialized.
  */
-function deepCopy(entity: any): any {
-    /* Returns as a value if not an object or array */
-    if (!isObject(entity)) return entity;
-
-    /* Null and undefined */
-    switch (entity) {
-        case null:
-        case undefined: {
+function objDeepCopy(obj: object): SerializableObject;
+function objDeepCopy(obj: primitive): serializable;
+function objDeepCopy(obj: serializable): serializable;
+function objDeepCopy(obj: Serializable): Serializable;
+function objDeepCopy(obj: SerializableObject): SerializableObject;
+function objDeepCopy(obj: SerializableArray): SerializableArray;
+function objDeepCopy(obj: Array<unknown>): SerializableArray;
+function objDeepCopy(obj: Set<unknown>): SerializableArray;
+function objDeepCopy(obj: Map<unknown,unknown>): SerializableObject;
+function objDeepCopy(obj: Date): string;
+function objDeepCopy(obj: RegExp): string;
+function objDeepCopy(obj: undefined): null;
+function objDeepCopy(obj: unknown): Serializable {
+    if (obj === null) return null;
+    switch (typeof obj) {
+        case 'undefined': {
             return null;
         }
+        case 'boolean':
+        case 'string': {
+            return obj;
+        }
+        case 'number': {
+            if (Number.isFinite(obj)) return obj;
+            return String(obj);
+        }
+        case 'object': {
+            return objDeepCopyObj(obj);
+        }
     }
-    /* Handle complex objects */
-    switch (true) {
-        case entity instanceof Map: return deepCopy(Object.fromEntries(entity));
-        case entity instanceof Set: return deepCopy(Array.from(entity));
-        case entity instanceof Date: return entity.toISOString();
-        case entity instanceof RegExp: return entity.toString();
-    }
-    /* Calls itself on each element of an array*/
-    if (Array.isArray(entity)) {
-        return entity.map(deepCopy);
-    }
-    /* Copy each element of the object */
-    const obj = Object.create(null);
-    for (const [key, value] of Object.entries(entity)) {
-        obj[key] = deepCopy(value);
-    }
-    return obj;
+    return String(obj);     // NOSONAR typescript:S6551
 }
 /**
  * Creates a base64 encoded JSON serialized object
  * @param obj the object to be base64 encoded
  * @returns a base64 encoded JSON serialized object
  */
-function objToB64(obj: Object): Base64 {
+function objToB64(obj: object): Base64 {
     return strToB64(JSON.stringify(obj));
 }
 /**
@@ -91,7 +170,7 @@ function objToB64(obj: Object): Base64 {
  * @param obj the object to be base64url encoded
  * @returns a base64url encoded JSON serialized object
  */
-function objToB64u(obj: Object): Base64url {
+function objToB64u(obj: object): Base64url {
     return strToB64u(JSON.stringify(obj));
 }
 /**
@@ -99,7 +178,7 @@ function objToB64u(obj: Object): Base64url {
  * @param base64 a base64 encoded JSON serialized object
  * @returns a plain object with the data from the JSON object
  */
-function b64ToObj(base64: Base64): Object {
+function b64ToObj(base64: Base64): SerializableObject {
     return jsonToObj(b64ToStr(base64));
 }
 /**
@@ -107,7 +186,7 @@ function b64ToObj(base64: Base64): Object {
  * @param base64u a base64url encoded JSON serialized object
  * @returns a plain object with the data from the JSON object
  */
-function b64uToObj(base64u: Base64url): Object {
+function b64uToObj(base64u: Base64url): SerializableObject {
     return jsonToObj(b64uToStr(base64u));
 }
 /**
@@ -116,7 +195,7 @@ function b64uToObj(base64u: Base64url): Object {
  * @returns a JSON serialized object
  * @remarks Just a wrapper for `JSON.stringify`, included for completeness
  */
-function objToJson(obj: Object): Json {
+function objToJson(obj: object): Json {
     return JSON.stringify(obj);
 }
 /**
@@ -124,8 +203,8 @@ function objToJson(obj: Object): Json {
  * @param obj the object to be transformed to a map
  * @returns a map
  */
-function objToMap(obj: Object): Map<string,any> {
-    if (!isObject(obj)) throw new TypeError('Argument is not an object');
+function objToMap(obj: object): Map<string,any> {
+    if (!isObject(obj)) throw new TypeError('Not an object');
     return new Map(Object.entries(obj));
 }
 /**
@@ -137,7 +216,7 @@ function objToMap(obj: Object): Map<string,any> {
  * because it creates an object without any inherited properties to prevent
  * prototype poisoning.
  */
-function jsonToObj(json: Json): Object {
+function jsonToObj(json: Json): SerializableObject {
     try {
         /* Create object without prototype from JSON serialized object */
         return Object.assign(Object.create(null), JSON.parse(json, (key, value) => {
@@ -165,13 +244,13 @@ function jsonToMap(json: Json): Map<string,any> {
  * @remarks This function creates an object without any inherited properties
  * to prevent prototype poisoning.
  */
-function mapToObj(map: Map<string,any>): Object {
+function mapToObj(map: Map<string,any>): SerializableObject {
     for (const key of illegalKeys) {
         /* Checks for illegal keys in map */
         if (map.has(key)) throw TypeError(`Map contains illegal key: ${key}`);
     }
     /* Create object without prototype from map */
-    return deepCopy(Object.fromEntries(map));
+    return objDeepCopy(Object.fromEntries(map));
 }
 /**
  * Creates a JSON serialized object from a map
@@ -194,7 +273,7 @@ function mapToU8a(map: Map<string,any>): ByteArray {
  * @param obj the object to be binary encoded
  * @returns a binary encoded object
  */
-function objToU8a(obj: Object): ByteArray {
+function objToU8a(obj: object): ByteArray {
     return strToU8a(JSON.stringify(obj));
 }
 /**
@@ -210,6 +289,76 @@ function u8aToMap(u8array: Uint8Array): Map<string,any> {
  * @param u8array a binary encoded JSON serialized object
  * @returns a plain object with the decoded binary data
  */
-function u8aToObj(u8array: Uint8Array): Object {
+function u8aToObj(u8array: Uint8Array): SerializableObject {
     return jsonToObj(u8aToStr(u8array));
+}
+
+/* PRIVATE FUNCTIONS */
+/**
+ * Checks if one value or superset object equals or one fully contains the other value or subset object
+ * @private
+ * @param obj the superset value or object that equals or contains of the subset value or object
+ * @param sub the subset value or object that equals the superset value or is contained by the superset object
+ * @returns `true` if the superset equals or fully contains the subset, else `false`
+ */
+function objContainsObj(obj: Serializable, sub: Serializable): boolean {
+    /* Deal with primitives, equal references and null */
+    if (obj === sub) return true;
+    if (obj === null || sub === null) return false;
+
+    /* Compare objects and arrays */
+   if (typeof sub === 'object' && typeof obj === 'object') {
+        if (isArray(obj)) {
+            if (!isArray(sub)) return false;
+            return arrayDeepEquals(obj, sub);
+        }
+        return objContains(obj, sub);
+    }
+    return false;
+}
+/**
+ * Checks if two objects are deeply equal
+ * @private
+ * @param obj1 the first object
+ * @param obj2 the second object
+ * @returns `true` if deeply equal, else `false`
+ */
+function objDeepEqualsObj(obj1: object, obj2: object): boolean {
+    /* Compare serializable arrays */
+    if (isArray(obj1)) {
+        if (!isArray(obj2)) return false;
+        return arrayDeepEquals(obj1, obj2);
+    }
+    /* Compare serializable objects */
+    const k1 = Object.keys(obj1) as (keyof typeof obj1)[];
+    const k2 = Object.keys(obj2) as (keyof typeof obj2)[];
+    if (k1.length !== k2.length) return false;
+    for (const k of k1) {
+        if (!Object.hasOwn(obj2, k)) return false;
+        if (!objDeepEquals(obj1[k], obj2[k])) return false;
+    }
+    return true;
+}
+/**
+ * Creates a serializable deep copy of an object
+ * @private
+ * @param obj the object to copy
+ * @returns a serializable object
+ */
+function objDeepCopyObj(obj: object): Serializable {
+    /* Array: calls itself on each element of an array */
+    if (isArray(obj)) return obj.map(objDeepCopy);
+
+    /* Convert complex objects */
+    if (obj instanceof Set) return objDeepCopy(Array.from(obj));
+    if (obj instanceof Map) return objDeepCopy(Object.fromEntries(obj));
+    if (obj instanceof Date) return obj.toISOString();
+    if (obj instanceof RegExp) return obj.toString();
+
+    /* Create object copy */
+    const copy = Object.create(null);
+    for (const [k, o] of Object.entries(obj)) {
+        copy[k] = objDeepCopy(o);
+    }
+    return copy;
 }

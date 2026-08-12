@@ -3,7 +3,7 @@
  * @summary Whiteflag JS basic JSON Web Signature utility module
  */
 export { Jws, JwsHeader, JwsPayload, JwsFlatObject, JwsFullObject, JwsCompact };
-import { ByteArray, Json, Base64url, Serializable, serializable } from './types.ts';
+import { ByteArray, Json, Base64url, SerializableObject, serializable } from './types.ts';
 /**
  * A JSON Web Token (JWS)
  * @remarks Whiteflag uses JSON Web Signatures (JWS) for one of its
@@ -105,7 +105,7 @@ declare class Jws {
      * Returns the JWS as a plain JavaScript object
      * @returns the JWS as a full JWS plain JavaScript object
      */
-    toObject(): Object;
+    toObject(): object;
     /**
      * Returns the JWS as a JSON string
      * @returns the JWS as a JSON string
@@ -119,7 +119,7 @@ type JwsCompact = string;
 /**
  * A flat JWS as used by the `Jws` class
  */
-interface JwsFlatObject extends Serializable {
+interface JwsFlatObject extends SerializableObject {
     protected: Base64url;
     payload: Base64url;
     signature: Base64url;
@@ -127,7 +127,7 @@ interface JwsFlatObject extends Serializable {
 /**
  * A full JWS as used by the `Jws` class
  */
-interface JwsFullObject extends Serializable {
+interface JwsFullObject extends SerializableObject {
     protected: JwsHeader;
     payload: JwsPayload;
     signature: Base64url;
@@ -135,12 +135,12 @@ interface JwsFullObject extends Serializable {
 /**
  * The JWS header as used by the `Jws` class
  */
-interface JwsHeader extends Serializable {
+interface JwsHeader extends SerializableObject {
     [key: string]: serializable;
 }
 /**
  * The JWS payload as used by the `Jws` class
  */
-interface JwsPayload extends Serializable {
+interface JwsPayload extends SerializableObject {
     [key: string]: serializable;
 }

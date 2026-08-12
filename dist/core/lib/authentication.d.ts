@@ -6,7 +6,7 @@ export { WfSignature, createAuthSignature, createAuthToken, isValidAuthSignature
 import { Blockchain } from '@whiteflagprotocol/common';
 import { Jws, JwsPayload } from '@whiteflagprotocol/util';
 import { WfAccount } from './account.ts';
-import { WfOriginator } from './originator.ts';
+import { WfParticipant } from './participant.ts';
 /**
  * A Whiteflag authentication signature
  * @wfversion v1-draft.7
@@ -28,11 +28,11 @@ declare class WfSignature extends Jws {
  * Creates a Whiteflag authentication signature for authentication method 1
  * @param blockchain the blockchain for which the account is authenticated
  * @param account the account used by the originator
- * @param originator the originator to be authenticated
+ * @param originator the participant to be authenticated
  * @param url the URL used to publish the authentication signature
  * @returns a JWS used as the Whiteflag authentication signature
  */
-declare function createAuthSignature(blockchain: Blockchain, account: WfAccount, originator: WfOriginator, url: URL): Promise<WfSignature>;
+declare function createAuthSignature(blockchain: Blockchain, account: WfAccount, originator: WfParticipant, url: URL): Promise<WfSignature>;
 /**
  * Checks if a Whiteflag authentication signature is valid
  * @param blockchain the blockchain for which the account is authenticated

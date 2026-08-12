@@ -6,11 +6,12 @@
 
 /* Test framework */
 import { describe as testCase, it as assertion } from 'mocha';
-import { strictEqual, deepStrictEqual } from 'node:assert';
+import { strictEqual, deepStrictEqual, throws } from 'node:assert';
 
 /* Functions to test */
 import {
     arrayEquals,
+    arrayDeepEquals,
     arrayPluck,
     arrayPluckSub,
     hexToU8a
@@ -20,10 +21,10 @@ import {
 import testVector from './data/tv-122-arrays.json' with { type: 'json' };
 
 /* TEST SCRIPT */
-testCase('Test case 122: Util arrays module', function() {
+testCase('Test Case 122: Util arrays module', function() {
     testCase('Equality of arrays', function() {
-        assertion(' 1. should correctly determine arrays are not equal', function(done) {
-            strictEqual(arrayEquals(testVector['1'].arr1, testVector['1'].arr2), false);
+        assertion(' 1. should throw if provided not-interable object', function(done) {
+            throws(() => strictEqual(arrayEquals(testVector['1'].arr1, testVector['1'].arr2), false), TypeError);
             return done();
         });
         assertion(' 2. should correctly determine arrays are not equal', function(done) {
@@ -52,6 +53,24 @@ testCase('Test case 122: Util arrays module', function() {
             const arr1 = hexToU8a(testVector['7'].hex1);
             const arr2 = hexToU8a(testVector['7'].hex2);
             strictEqual(arrayEquals(arr1, arr2), true);
+            return done();
+        });
+        assertion(' 8. should correctly determine arrays are deeply equal', function(done) {
+            const arr1 = testVector['8'].array;
+            const arr2 = testVector['8'].array;
+            strictEqual(arrayDeepEquals(arr1, arr2), true);
+            return done();
+        });
+        assertion(' 9. should correctly determine arrays are deeply equal', function(done) {
+            const arr1 = testVector['9'].array;
+            const arr2 = testVector['9'].array;
+            strictEqual(arrayDeepEquals(arr1, arr2), true);
+            return done();
+        });
+        assertion('10. should correctly determine arrays are deeply not equal', function(done) {
+            const arr1 = testVector['8'].array;
+            const arr2 = testVector['9'].array;
+            strictEqual(arrayDeepEquals(arr1, arr2), false);
             return done();
         });
     });

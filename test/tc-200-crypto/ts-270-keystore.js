@@ -9,7 +9,7 @@ import { describe as testCase, it as assertion } from 'mocha';
 import { strictEqual, rejects } from 'node:assert';
 
 /* Functions required for test */
-import { WfKeyType, WfRuntimeError } from '@whiteflagprotocol/common';
+import { WfKeyType } from '@whiteflagprotocol/common';
 import { b64uToObj, hexToU8a, u8aToHex } from '@whiteflagprotocol/util';
 
 /* Functions to test */
@@ -19,11 +19,14 @@ import { KeyStoreAccess, KeyStoreCtrl, getWfKeyId } from '@whiteflagprotocol/cry
 import testVector from './data/tv-270-keystore.json' with { type: 'json' };
 
 /* TEST SCRIPT */
-testCase('Test case 270: Crypto keystore module', function() {
+testCase('Test Case 270: Crypto keystore module', function() {
     const wfKeyAccess = KeyStoreAccess.getInstance();
     const wfKeyCtrl = KeyStoreCtrl.getInstance();
     testCase('Keystore access', function() {
-        wfKeyCtrl.setMasterKey(hexToU8a(testVector['0'].mek1));
+        assertion('  0. should successfully set master key', async function() {
+            const result = await wfKeyCtrl.setMasterKey(hexToU8a(testVector['0'].mek1));
+            return strictEqual(result, true);
+        });
         assertion(' 1a. should successfully insert a pre-shared encryption key', async function() {
             const keyId = await getWfKeyId(WfKeyType.ENCRYPT_PSK, testVector['1'].info);
             const PSK = hexToU8a(testVector['1'].psk);
@@ -60,7 +63,7 @@ testCase('Test case 270: Crypto keystore module', function() {
             return strictEqual(KEY, null);
         });
     });
-    testCase('Keystore control', async function() {
+    testCase('Keystore control', function() {
         let keystore = '';
         assertion(' 2a. should successfully export the keystore', async function() {
             const result = await wfKeyCtrl.setMasterKey(hexToU8a(testVector['0'].mek1));

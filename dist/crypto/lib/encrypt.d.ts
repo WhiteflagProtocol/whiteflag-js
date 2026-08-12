@@ -3,13 +3,13 @@
  * @summary Whiteflag JS generic data encryption module
  */
 export { EncryptedData, encryptData, decryptData, generateDEK };
-import { ByteArray, Base64, Serializable } from '@whiteflagprotocol/util';
+import { ByteArray, Base64, SerializableObject } from '@whiteflagprotocol/util';
 /**
  * An encrypted data object
  * @remarks The Whiteflag generic data encryption function return this
  * object with encrypted data. All binary data is base64 encoded.
  */
-interface EncryptedData extends Serializable {
+interface EncryptedData extends SerializableObject {
     /** Optional information about the encrypted data */
     info?: string;
     /** The base64 encoded initialization vector used to encrypt the data */

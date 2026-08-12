@@ -1,12 +1,12 @@
 {
-    "$description": "Test case 122: Util arrays module test data",
+    "$description": "Test Case 122: Util arrays module test data",
     "1": {
-        "arr1": [ "1", "2" ],
-        "arr2": [ "1", "2", "3" ]
-    },
-    "2": {
         "arr1": null,
         "arr2": [ "3" ]
+    },
+    "2": {
+        "arr1": [ "1", "2" ],
+        "arr2": [ "1", "2", "3" ]
     },
     "3": {
         "arr1": [ "1", "2" ],
@@ -38,7 +38,8 @@
                 "name": "B",
                 "something": "bar"
             },
-            {   "noname": "C"
+            {   
+                "noname": "C"
             }
         ],
         "property": "name",

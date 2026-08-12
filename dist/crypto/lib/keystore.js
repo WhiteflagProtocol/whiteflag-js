@@ -1,8 +1,7 @@
 'use strict';
-export { KeyStoreCtrl, KeyStoreAccess, getWfKeyId };
+export { KeyStoreCtrl, KeyStoreAccess, getWfKeyId, getWfSharedId };
 import { WfRuntimeError, handleError } from '@whiteflagprotocol/common';
-import { isBase64u, isByteArray, Mutex } from '@whiteflagprotocol/util';
-import { b64uToU8a, hexToU8a, mapToU8a, strToU8a, u8aToB64u, u8aToMap } from '@whiteflagprotocol/util';
+import { isBase64u, isByteArray, Mutex, b64uToU8a, hexToU8a, mapToU8a, strToU8a, u8aToB64u, u8aToMap } from '@whiteflagprotocol/util';
 import { hash, hkdf } from "./hash.js";
 import { generateDEK, encryptData, decryptData } from "./encrypt.js";
 const KEY_LENGTH = 32;
@@ -70,9 +69,7 @@ class KeyStoreCtrl {
             keyStore = u8aToMap(data);
             const batch = [];
             for (const [kid, ekdo] of keyStore) {
-                const kek = await generateKEK(kid);
-                const rawKey = await decryptData(kek, ekdo);
-                batch.push(upsertKey(kid, rawKey));
+                batch.push(importKey(kid, ekdo));
             }
             results = await Promise.all(batch);
         }
@@ -82,7 +79,7 @@ class KeyStoreCtrl {
         finally {
             _mutex.unlock();
         }
-        return results.every(result => result);
+        return results.every(Boolean);
     }
     async export() {
         let ekdo;
@@ -140,7 +137,7 @@ class KeyStoreAccess {
     async removeKey(kid) {
         try {
             await _mutex.track();
-            return await removeKey(kid);
+            return removeKey(kid);
         }
         finally {
             _mutex.untrack();
@@ -151,12 +148,21 @@ async function getWfKeyId(type, info, length = KEYID_LENGTH) {
     const kid = await hash(strToU8a(type + info), length);
     return u8aToB64u(kid);
 }
+async function getWfSharedId(type, address1, address2, length = KEYID_LENGTH) {
+    const kid = await hash(strToU8a(type + address1 + address2), length);
+    return u8aToB64u(kid);
+}
 async function generateMEK(mek) {
     return hkdf(mek, MEK_SALT, MEK_INFO, KEY_LENGTH);
 }
 async function generateKEK(kid, mek = _masterKey) {
     const info = b64uToU8a(kid);
     return generateDEK(mek, info, KEK_SALT);
+}
+async function importKey(kid, ekdo) {
+    const kek = await generateKEK(kid);
+    const rawKey = await decryptData(kek, ekdo);
+    return upsertKey(kid, rawKey);
 }
 async function getKey(kid) {
     const id = checkKeyId(kid);
@@ -178,20 +184,24 @@ async function upsertKey(kid, key) {
         return handleError(err, 'Could not upsert key in keystore');
     }
 }
-async function removeKey(kid) {
+function removeKey(kid) {
     const id = checkKeyId(kid);
     return _keyStore.delete(id);
 }
-async function recryptData(newMek) {
-    let keyStore = new Map();
+async function recryptData(mek) {
+    const batch = [];
     for (const [kid, ekdo] of _keyStore) {
-        const currentKek = await generateKEK(kid);
-        const rawKey = await decryptData(currentKek, ekdo);
-        const newKek = await generateKEK(kid, newMek);
-        const newEkdo = await encryptData(newKek, rawKey);
-        keyStore.set(kid, newEkdo);
+        batch.push(recryptKey(mek, kid, ekdo));
     }
-    return keyStore;
+    const results = await Promise.all(batch);
+    return new Map(results);
+}
+async function recryptKey(mek, kid, ekdo) {
+    const oldKek = await generateKEK(kid);
+    const rawKey = await decryptData(oldKek, ekdo);
+    const newKek = await generateKEK(kid, mek);
+    const newEkdo = await encryptData(newKek, rawKey);
+    return [kid, newEkdo];
 }
 function checkKeyId(kid) {
     if (!isBase64u(kid))

@@ -35,7 +35,7 @@ with the `crypto/hash` module:
 
 The `hkdf` function is used by Whiteflag to derive encryption keys and
 authentication tokens and bind them to the blockchain address of a specific
-originator. The `hash` and `hmac` functions are wrappers for easy common
+participant. The `hash` and `hmac` functions are wrappers for easy common
 access to the underlying algorithms through the Web Crypto API; they are
 primarily intended for the `hkdf` function, but may also be used for other
 functionality as required.

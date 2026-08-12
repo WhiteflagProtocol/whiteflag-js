@@ -4,13 +4,13 @@
  */
 export { WfBlockchainState, WfBlockchainData, WfBlockListener, extractMessage };
 import { Blockchain, TransactionData } from '@whiteflagprotocol/common';
-import { Base64, DataItem, Json, Serializable, serializable, posixtime } from '@whiteflagprotocol/util';
+import { Base64, DataItem, Json, Serializable, SerializableObject, posixtime } from '@whiteflagprotocol/util';
 import { WfMessage } from './message.ts';
 /**
  * Whiteflag blockchain state data structure
  */
-interface WfBlockchainData extends Serializable {
-    [key: string]: Serializable | serializable | undefined;
+interface WfBlockchainData extends SerializableObject {
+    [key: string]: Serializable | undefined;
     /** The name of the blockchain */
     name: string;
     /** The blockchain state */
@@ -28,7 +28,7 @@ interface WfBlockchainData extends Serializable {
 /**
  * The status of a blockchain
  * @remarks This class only keeps track of the status of a blockchain;
- * it doens not provide any functions for blockchain operations, such
+ * it does not provide any functionality for blockchain operations, such
  * as processing transactions.
  */
 declare class WfBlockchainState extends DataItem<WfBlockchainData> {
@@ -69,6 +69,22 @@ declare class WfBlockchainState extends DataItem<WfBlockchainData> {
      */
     static fromObject(data: WfBlockchainData, blockchain?: string): WfBlockchainState;
     /**
+     * The blockchain name
+     */
+    get name(): string;
+    /**
+     * The number of the highest known block
+     */
+    get highestBlock(): number;
+    /**
+     * The number of the block currently processed
+     */
+    get currentBlock(): number;
+    /**
+     * The number of the highest block that has been processed
+     */
+    get processedBlock(): number;
+    /**
      * Provides the name of the blockchain
      * @returns the human readible name of the blockchain
      */
@@ -86,8 +102,6 @@ declare class WfBlockchainState extends DataItem<WfBlockchainData> {
  */
 declare class WfBlockListener {
     #private;
-    /** The blockchain name */
-    readonly blockchain: string;
     /**
      * Constructor to create a blockchain account
      * @param bc the blockchain instance to listen on
@@ -101,6 +115,22 @@ declare class WfBlockListener {
      */
     static init(bc: Blockchain): WfBlockListener;
     /**
+     * The blockchain name
+     */
+    get blockchain(): string;
+    /**
+     * The blockchain name
+     */
+    get name(): string;
+    /**
+     * The listening status
+     */
+    active(): boolean;
+    /**
+     * The block cursor
+     */
+    get cursor(): number;
+    /**
      * Starts listening to the blockchain
      * @returns `true` if the listener is active, else `false`
      */
@@ -110,8 +140,12 @@ declare class WfBlockListener {
      * @returns `true` if the listener is stopped, else `false`
      */
     stop(): boolean;
-    /** Checks if the listener is listening
+    /** Checks if the listener is active, i.e. listening
      * @returns `true` if the listener is active, else `false`
+    */
+    isActive(): boolean;
+    /** Checks if the listener is listening
+     * @returns `true` if the listener is listening, else `false`
     */
     isListening(): boolean;
     /**

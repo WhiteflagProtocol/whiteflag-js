@@ -1,8 +1,8 @@
 'use strict';
 export { Jws };
-import { isBase64u, strToU8a } from "./encoding.js";
-import { deepCopy, objToB64u, b64uToObj, jsonToObj } from "./objects.js";
-import { isObject, isString } from "./types.js";
+import { strToU8a } from "./encoding.js";
+import { isBase64u, isObject, isString } from "./checks.js";
+import { objDeepCopy, objToB64u, b64uToObj, jsonToObj } from "./objects.js";
 const EMPTYSTR = '';
 const JWSSEPARATOR = '.';
 const REGEX_JWS_FLAT = /e[yw][A-Za-z0-9-_]+/;
@@ -24,8 +24,8 @@ class Jws {
             throw TypeError('Provided JWS payload is not an object');
         if (!isBase64u(signature))
             throw new TypeError('Signature is not base64url encoded');
-        this.protected = deepCopy(header);
-        this.payload = deepCopy(payload);
+        this.protected = objDeepCopy(header);
+        this.payload = objDeepCopy(payload);
         this.signature = signature;
         if (signature)
             Object.freeze(this);
@@ -39,10 +39,10 @@ class Jws {
     static fromObject(jws) {
         switch (jwsType(jws)) {
             case JwsFormat.FULL: {
-                return new this(jws?.protected, jws?.payload, jws?.signature);
+                return new this(jws.protected, jws.payload, jws.signature);
             }
             case JwsFormat.FLAT: {
-                return new this(b64uToObj(jws?.protected), b64uToObj(jws?.payload), jws?.signature);
+                return new this(b64uToObj(jws.protected), b64uToObj(jws.payload), jws.signature);
             }
             case JwsFormat.COMPACT: {
                 return this.fromCompact(jws);

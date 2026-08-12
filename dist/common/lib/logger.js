@@ -128,12 +128,10 @@ function getIndicator(level) {
     return INDICATORS[level];
 }
 function consoleLog(log) {
-    let ind = getIndicator(log.level).padEnd(5, ' ').substring(0, 5).toUpperCase();
-    let mod = '';
-    if (log.source)
-        mod = `${log.source}: `;
-    let msg = log.message;
-    const message = `[${ind}] ${mod}${msg}`;
+    const ind = getIndicator(log.level).padEnd(5, ' ').substring(0, 5).toUpperCase();
+    const src = log?.source ? `${log.source}: ` : '';
+    const msg = log?.message || '';
+    const message = `[${ind}] ${src}${msg}`;
     switch (log.level) {
         case 1:
         case 2:

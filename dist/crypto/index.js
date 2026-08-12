@@ -5,7 +5,7 @@ export { encryptData, decryptData, generateDEK } from "./lib/encrypt.js";
 export { generateEcdhRawKeyPair, deriveEcdhRawSecret, deriveEcdhSecret } from "./lib/ecdh.js";
 export { hkdf, hash, hmac } from "./lib/hash.js";
 export { ExtCryptoKey, createExtKey, exportExtKey, createKeyPair, createExtKeyPair, generateEcdhKeyPair, generateSignKeyPair, createAesKey, createHmacKey, createEcdhPubkey, createSignPubkey } from "./lib/keys.js";
-export { KeyStoreAccess, KeyStoreCtrl, getWfKeyId } from "./lib/keystore.js";
+export { KeyStoreAccess, KeyStoreCtrl, getWfKeyId, getWfSharedId } from "./lib/keystore.js";
 export { random, unique } from "./lib/random.js";
 export { SignAlgorithm, sign, verify } from "./lib/sign.js";
 export { WfVersion, WfKeyType, WfAuthMethod, WfCryptoMethod } from '@whiteflagprotocol/common';

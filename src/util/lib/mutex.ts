@@ -7,8 +7,8 @@ export {
     Mutex
 };
 
-/* Module imports */
-import { delay } from './processing.ts';
+/* Package modules */
+import { delay } from './process.ts';
 
 /* Constants */
 const DEFAULTDELAY = 50;
@@ -25,6 +25,7 @@ const MAXSLEEP = 1000;
  * anymore, else it waits.
  */
 class Mutex {
+    /* CLASS PROPERTIES */
     /** The time to delay in ms before checking for a lock or tracked operations */
     readonly #delaytime: number = DEFAULTDELAY;
     /** The mutex value counts active read-write operations, or is set to -1 ad a lock */
@@ -39,6 +40,14 @@ class Mutex {
         if (delaytime && delaytime >= MINSLEEP && delaytime <= MAXSLEEP) {
             this.#delaytime = delaytime;
         }
+    }
+
+    /* PUBLIC PROPERTY GETTERS */
+    /**
+     * The mutex state
+     */
+    get state(): number {
+        return +this.#mutex
     }
 
     /* PUBLIC CLASS METHODS */

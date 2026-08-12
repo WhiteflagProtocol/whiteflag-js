@@ -1,6 +1,6 @@
 'use strict';
 export { Mutex };
-import { delay } from "./processing.js";
+import { delay } from "./process.js";
 const DEFAULTDELAY = 50;
 const MINSLEEP = 10;
 const MAXSLEEP = 1000;
@@ -11,6 +11,9 @@ class Mutex {
         if (delaytime && delaytime >= MINSLEEP && delaytime <= MAXSLEEP) {
             this.#delaytime = delaytime;
         }
+    }
+    get state() {
+        return +this.#mutex;
     }
     async lock() {
         await this.tracked();

@@ -12,10 +12,9 @@ export {
 
 /* Dependecies */
 import { handleError } from '@whiteflagprotocol/common';
-import { ByteArray, Base64, Serializable } from '@whiteflagprotocol/util';
-import { isBase64, objectHas, b64ToU8a, hexToU8a, u8aToB64 } from '@whiteflagprotocol/util';
+import { ByteArray, Base64, SerializableObject, isBase64, objHas, b64ToU8a, hexToU8a, u8aToB64 } from '@whiteflagprotocol/util';
 
-/* Module imports */
+/* Package modules */
 import { hkdf } from './hash.ts';
 import { createAesKey } from './keys.ts';
 import { random } from './random.ts';
@@ -36,7 +35,7 @@ const DEK_SALT = hexToU8a('6a1abfc3ccb7e1b27979fcd0d96433292d3bdaed42500e27e33da
  * @remarks The Whiteflag generic data encryption function return this
  * object with encrypted data. All binary data is base64 encoded.
  */
-interface EncryptedData extends Serializable {
+interface EncryptedData extends SerializableObject {
     /** Optional information about the encrypted data */
     info?: string;
     /** The base64 encoded initialization vector used to encrypt the data */
@@ -79,8 +78,8 @@ async function encryptData(key: CryptoKey, plain: ByteArray, info?: string): Pro
  */
 async function decryptData(key: CryptoKey, edo: EncryptedData): Promise<ByteArray> {
     /* Check data */
-    if (!objectHas(edo, 'iv') || !isBase64(edo?.iv)) throw new TypeError('Encrypted data object does not contain a base64 encoded initialization vector');
-    if (!objectHas(edo, 'encrypted') || !isBase64(edo?.encrypted)) throw new TypeError('Encrypted data object does not contain base64 encoded encrypted data');
+    if (!objHas(edo, 'iv') || !isBase64(edo.iv)) throw new TypeError('Encrypted data object does not contain a base64 encoded initialization vector');
+    if (!objHas(edo, 'encrypted') || !isBase64(edo.encrypted)) throw new TypeError('Encrypted data object does not contain base64 encoded encrypted data');
 
     /* Try to decrypt */
     let decrypted: ArrayBuffer;

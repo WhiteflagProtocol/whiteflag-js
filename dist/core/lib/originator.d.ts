@@ -18,7 +18,7 @@ interface WfOriginatorData extends Serializable {
     /** The identifier of the pre-sahered encryption
      *  key of the originator */
     pskId?: KeyId;
-    /** The identifier of the pre-shared seceret for
+    /** The identifier of the pre-shared secret for
      *  authentication of the originator */
     pssId?: KeyId;
 }
@@ -41,9 +41,17 @@ declare class WfOriginator extends DataItem<WfOriginatorData> {
      */
     constructor(data: WfOriginatorData, id?: DataId);
     /**
+     * The name of the originator
+     */
+    get name(): string;
+    /**
+     * The accounts associated with the originator
+     */
+    get accounts(): Address[];
+    /**
      * Creates a new originator
      * @param name a human readible name for the originator
-     * @returns the originator
+     * @returns the named originator
      */
     static create(name: string): WfOriginator;
     /**
@@ -78,8 +86,8 @@ declare class WfOriginator extends DataItem<WfOriginatorData> {
      */
     getName(): string;
     /**
-     * Adds an account to the originator, if not yet owned
-     * @param address the address of the account owned by the originator
+     * Adds an account to the originator, if not yet associated
+     * @param address the address of the account associated with the originator
      * @returns the number of accounts
      */
     addAccount(address: Address): number;
@@ -87,11 +95,11 @@ declare class WfOriginator extends DataItem<WfOriginatorData> {
      * Lists the addresses of the accounts of the originator
      * @returns an array of account addresses
      */
-    listAccounts(): Array<Address>;
+    listAccounts(): Address[];
     /**
-     * Checks if the originator owns the specified account
+     * Checks if the originator is associated with the specified account
      * @param address the address of the account
-     * @returns `true` if the originator owns the account, else `false`
+     * @returns `true` if the originator is associated with the account, else `false`
      */
     ownsAccount(address: Address): boolean;
     /**
@@ -100,6 +108,11 @@ declare class WfOriginator extends DataItem<WfOriginatorData> {
      * @returns `true` if succesfully stored
      */
     storePSK(psk: Hex): Promise<boolean>;
+    /**
+     * Gets the pre-shared encryption key for this originator
+     * @returns the pre-shared encryption key, or `null` if not available
+     */
+    getPSK(): Promise<Hex | null>;
     /**
      * Removes a pre-shared encryption key for this originator
      * @returns `true` if succesfully deleted
@@ -111,6 +124,11 @@ declare class WfOriginator extends DataItem<WfOriginatorData> {
      * @returns
      */
     storePSS(pss: Hex): Promise<boolean>;
+    /**
+     * Gets the pre-shared authentication secret for this originator
+     * @returns the pre-shared authentication secret, or `null` if not available
+     */
+    getPSS(): Promise<Hex | null>;
     /**
      * Removes a pre-shared authentication secret key for this originator
      * @returns `true` if succesfully deleted

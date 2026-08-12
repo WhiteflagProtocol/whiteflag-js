@@ -8,16 +8,22 @@ import { WfAccount } from '@whiteflagprotocol/core';
 import { WfBlockListener } from './blockchain.ts';
 import { WfMessage } from './message.ts';
 /**
- * The Whiteflag blockchain overlay network
+ * The Whiteflag blockchain network layer
  * @todo Test sending transactions and messages
  */
 declare class WfNetwork {
     #private;
     /**
-     * Constructs the Whiteflag blockchain overlay network
+     * Constructs the Whiteflag blockchain network layer
      * @param sit the singleton instantiation token
      */
     private constructor();
+    /**
+     * Initializes the Whiteflag blockchain network layer
+     * @returns the Whiteflag blockchain network layer singular instance
+     * @throws if called before Whiteflag state has been initialized
+     */
+    static init(): WfNetwork;
     /**
      * Gets the blockchain layer
      * @returns the blockchain layer singular instance
@@ -27,20 +33,24 @@ declare class WfNetwork {
      */
     static getInstance(): WfNetwork;
     /**
-     * Waits for the initialized Whiteflag protocol state before instantiating the blockchain layer
+     * Waits for the initialized Whiteflag state before instantiating the blockchain layer
      * @returns the blockchain layer singular instance
      * @remarks This is a safer method to get the blockchain layer instance
      * because it waits for the Whiteflag state to have been initialized.
      */
     static readyInstance(): Promise<WfNetwork>;
     /**
-     * Configures a blockchain
+     * Indicates if the Whiteflag blockchain network layer has been initialzed
+     */
+    static isInitialized(): boolean;
+    /**
+     * Initializes a blockchain
      * @param bc the blockchain implementation
      * @param config the blockchain configuration data
      * @returns `true` if the blockchain is succesfully configured, else false
      * @emits `blockchain:initialized` when the blockchain is initialized
      */
-    initialize(bc: Blockchain, config: BlockchainConfigData): Promise<boolean>;
+    initBlockchain(bc: Blockchain, config: BlockchainConfigData): Promise<boolean>;
     /**
      * Provides direct access to the specified blockchain instance
      * @param blockchain the name of the blockchain to access

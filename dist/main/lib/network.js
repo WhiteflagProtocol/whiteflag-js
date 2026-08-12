@@ -1,16 +1,16 @@
 'use strict';
 export { WfNetwork };
-import { WfLogger } from '@whiteflagprotocol/common';
+import { WfMetaField, WfLogger } from '@whiteflagprotocol/common';
 import { WfErrorCode, WfProtocolError, WfRuntimeError, handleError } from '@whiteflagprotocol/common';
 import { WfAccount } from '@whiteflagprotocol/core';
-import { isString } from '@whiteflagprotocol/util';
+import { ready, isString, objHas } from '@whiteflagprotocol/util';
 import { WfState } from "./state.js";
 import { WfBlockListener } from "./blockchain.js";
 import { WfEvent, WfEventEmitter } from "./events.js";
-import { WfMetaField } from "./message.js";
 const wfLogger = WfLogger.getInstance();
 const wfEvent = WfEventEmitter.getInstance();
 let wfState;
+const TIMEOUT = 10000;
 let _blockchains = new Map();
 let _listeners = new Map();
 class WfNetwork {
@@ -18,25 +18,36 @@ class WfNetwork {
     static #instance;
     constructor(sit) {
         if (sit !== WfNetwork.#sit) {
-            throw new WfRuntimeError('Cannot directly instantiate Whiteflag blockchain overlay network');
+            throw new WfRuntimeError('Cannot directly instantiate Whiteflag blockchain network layer');
         }
+        if (!WfState.isInitialized()) {
+            throw new WfRuntimeError('Whiteflag state must be initialized before the Whiteflag blockchain network layer');
+        }
+        wfState = WfState.getInstance();
         Object.freeze(this);
+    }
+    static init() {
+        if (this.#instance) {
+            throw new WfRuntimeError('Whiteflag blockchain network layer has already been initialized');
+        }
+        this.#instance = new WfNetwork(this.#sit);
+        wfEvent.emit(WfEvent.NETWORK_INITIALIZED, this.#instance);
+        return this.#instance;
     }
     static getInstance() {
         if (!this.#instance) {
-            wfState = WfState.getInstance();
-            this.#instance = new WfNetwork(this.#sit);
+            throw new WfRuntimeError('Whiteflag blockchain network layer has not been been initialized');
         }
         return this.#instance;
     }
     static async readyInstance() {
-        if (!this.#instance) {
-            wfState = await WfState.readyInstance();
-            this.#instance = new WfNetwork(this.#sit);
-        }
+        await ready(this.#instance, 'Timeout waiting for Whiteflag blockchain network layer to initialize', TIMEOUT);
         return this.#instance;
     }
-    async initialize(bc, config) {
+    static isInitialized() {
+        return !!this.#instance;
+    }
+    async initBlockchain(bc, config) {
         if (_blockchains.has(bc.name)) {
             throw new WfRuntimeError(`Blockchain ${bc.name} already exists`);
         }
@@ -112,7 +123,7 @@ class WfNetwork {
         return false;
     }
     async sendMessage(blockchain, message) {
-        if (!message.isFinal())
+        if (!message.encoded)
             throw new WfRuntimeError(`Message to send on blockchain ${blockchain} has not been encoded`);
         const sender = message.getMeta(WfMetaField.ORIGINATOR_ADDR);
         if (!sender)
@@ -155,7 +166,7 @@ class WfNetwork {
         return this.#emitTransactionResult(tx);
     }
     #emitTransactionResult(tx) {
-        if (Object.hasOwn(tx, 'success')) {
+        if (objHas(tx, 'success')) {
             if (tx.success)
                 wfEvent.emit(WfEvent.TRANSACTION_INCLUDED, tx);
         }

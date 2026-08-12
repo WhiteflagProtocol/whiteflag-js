@@ -11,7 +11,7 @@ export {
 /* Dependencies */
 import { Address, WfKeyType, WfRuntimeError } from '@whiteflagprotocol/common';
 import { KeyStoreAccess, KeyId, getWfKeyId  } from '@whiteflagprotocol/crypto';
-import { ByteArray, Base64, DataItem, DataId, Hex, Json, Serializable } from '@whiteflagprotocol/util';
+import { ByteArray, Base64, DataItem, DataId, Hex, Json, Serializable, u8aToHex } from '@whiteflagprotocol/util';
 import { b64ToStr, hexToU8a, jsonToObj } from '@whiteflagprotocol/util';
 
 /* Related singleton classes */
@@ -30,7 +30,7 @@ interface WfOriginatorData extends Serializable {
     /** The identifier of the pre-sahered encryption
      *  key of the originator */
     pskId?: KeyId;
-    /** The identifier of the pre-shared seceret for
+    /** The identifier of the pre-shared secret for
      *  authentication of the originator */
     pssId?: KeyId;
 }
@@ -61,11 +61,25 @@ class WfOriginator extends DataItem<WfOriginatorData> {
         this.#data = super.getDataReference(ddat) as WfOriginatorData;
     }
 
+    /* PUBLIC PROPERTY GETTERS */
+    /**
+     * The name of the originator
+     */
+    get name(): string {
+        return this.#data.name;
+    }
+    /**
+     * The accounts associated with the originator
+     */
+    get accounts(): Address[] {
+        return this.listAccounts();
+    }
+
     /* STATIC FACTORY METHODS */
     /**
      * Creates a new originator
      * @param name a human readible name for the originator
-     * @returns the originator
+     * @returns the named originator
      */
     public static create(name: string): WfOriginator {
         return new this({
@@ -114,11 +128,11 @@ class WfOriginator extends DataItem<WfOriginatorData> {
      * @returns the human readible name of the originator
      */
     public getName(): string {
-        return this.#data?.name;
+        return this.#data.name;
     }
     /**
-     * Adds an account to the originator, if not yet owned
-     * @param address the address of the account owned by the originator
+     * Adds an account to the originator, if not yet associated
+     * @param address the address of the account associated with the originator
      * @returns the number of accounts
      */
     public addAccount(address: Address): number {
@@ -131,13 +145,13 @@ class WfOriginator extends DataItem<WfOriginatorData> {
      * Lists the addresses of the accounts of the originator
      * @returns an array of account addresses
      */
-    public listAccounts(): Array<Address> {
+    public listAccounts(): Address[] {
         return Array.from(this.#data.accounts);
     }
     /**
-     * Checks if the originator owns the specified account
+     * Checks if the originator is associated with the specified account
      * @param address the address of the account
-     * @returns `true` if the originator owns the account, else `false`
+     * @returns `true` if the originator is associated with the account, else `false`
      */
     public ownsAccount(address: Address): boolean {
         return this.#data.accounts.includes(address);
@@ -148,9 +162,17 @@ class WfOriginator extends DataItem<WfOriginatorData> {
      * @returns `true` if succesfully stored
      */
     public async storePSK(psk: Hex): Promise<boolean> {
-        const secretId = await getWfKeyId(WfKeyType.ENCRYPT_PSK, this._id);
-        this.#data.pskId = await storeSecret(secretId, hexToU8a(psk));
+        const secretId = await getWfKeyId(WfKeyType.ENCRYPT_PSK, this.id);
+        this.#data.pskId = await storeSecret(secretId, psk);
         return !!this.#data.pskId;
+    }
+    /**
+     * Gets the pre-shared encryption key for this originator
+     * @returns the pre-shared encryption key, or `null` if not available
+     */
+    public async getPSK(): Promise<Hex | null> {
+        if (!this.#data.pskId) return null;
+        return await getSecret(this.#data.pskId);
     }
     /**
      * Removes a pre-shared encryption key for this originator
@@ -166,9 +188,17 @@ class WfOriginator extends DataItem<WfOriginatorData> {
      * @returns 
      */
     public async storePSS(pss: Hex): Promise<boolean> {
-        const secretId = await getWfKeyId(WfKeyType.AUTH_PSS, this._id);
-        this.#data.pssId = await storeSecret(secretId, hexToU8a(pss));
+        const secretId = await getWfKeyId(WfKeyType.AUTH_PSS, this.id);
+        this.#data.pssId = await storeSecret(secretId, pss);
         return !!this.#data.pssId;
+    }
+    /**
+     * Gets the pre-shared authentication secret for this originator
+     * @returns the pre-shared authentication secret, or `null` if not available
+     */
+    public async getPSS(): Promise<Hex | null> {
+        if (!this.#data.pssId) return null;
+        return await getSecret(this.#data.pssId);
     }
     /**
      * Removes a pre-shared authentication secret key for this originator
@@ -185,21 +215,22 @@ class WfOriginator extends DataItem<WfOriginatorData> {
  * Retrieves the secret from the key store
  * @private
  * @param secretId the secret identifier
- * @returns the secret
+ * @returns the hexadecimal encoded secret
  */
-async function getSecret(secretId: KeyId): Promise<ByteArray | null> {
+async function getSecret(secretId: KeyId): Promise<Hex | null> {
     const secret = await wfKeystore.getKey(secretId);
-    return secret;
+    if (!secret) return null;
+    return u8aToHex(secret);
 }
 /**
  * Stores a secret in the key store
  * @private
  * @param secretId the secret identifier
- * @param secret the secret
+ * @param secret the hexadecimal encoded secret
  * @returns `true` if secret is successfully stored, else `false`
  */
-async function storeSecret(secretId: KeyId, secret: ByteArray): Promise<KeyId> {
-    const stored = await wfKeystore.upsertKey(secretId, secret);
-    if (!stored) throw new WfRuntimeError('Key store did not store secret for the originator');
-    return stored;
+async function storeSecret(secretId: KeyId, secret: Hex): Promise<KeyId> {
+    const id = await wfKeystore.upsertKey(secretId, hexToU8a(secret));
+    if (!id) throw new WfRuntimeError('Key store did not store secret for the originator');
+    return id;
 }

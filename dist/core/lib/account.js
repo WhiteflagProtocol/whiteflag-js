@@ -18,6 +18,18 @@ class WfAccount extends DataItem {
         super(data, data.address, ddat);
         this.#data = super.getDataReference(ddat);
     }
+    get self() {
+        return !!this.#data.privateKeyId;
+    }
+    get address() {
+        return this.#data.address;
+    }
+    get blockchain() {
+        return this.#data.blockchain;
+    }
+    get authenticated() {
+        return (this.#data.authMessages.length > 0);
+    }
     static deserialize(data, address) {
         return this.fromJson(b64ToStr(data), address);
     }
@@ -40,7 +52,8 @@ class WfAccount extends DataItem {
             account = new WfAccount({
                 blockchain: blockchain.name,
                 address: address,
-                binAddress: u8aToHex(binAddress)
+                binAddress: u8aToHex(binAddress),
+                authMessages: []
             });
         }
         catch (err) {
@@ -57,7 +70,8 @@ class WfAccount extends DataItem {
                 blockchain: blockchain.name,
                 address: address,
                 binAddress: u8aToHex(binAddress),
-                publicKey: u8aToHex(publicKey)
+                publicKey: u8aToHex(publicKey),
+                authMessages: []
             });
         }
         catch (err) {
@@ -80,7 +94,8 @@ class WfAccount extends DataItem {
                 address: address,
                 binAddress: u8aToHex(binAddress),
                 publicKey: u8aToHex(publicKey),
-                privateKeyId: privateKeyId
+                privateKeyId: privateKeyId,
+                authMessages: []
             });
         }
         catch (err) {
@@ -89,7 +104,7 @@ class WfAccount extends DataItem {
         return account;
     }
     isSelf() {
-        return !!this.#data?.privateKeyId;
+        return !!this.#data.privateKeyId;
     }
     getBlockchainName() {
         return this.#data.blockchain;
@@ -101,12 +116,12 @@ class WfAccount extends DataItem {
         return hexToU8a(this.#data.binAddress);
     }
     getPublicKey() {
-        if (!this.#data?.publicKey)
+        if (!this.#data.publicKey)
             return null;
         return hexToU8a(this.#data.publicKey);
     }
     async getPrivateKey() {
-        if (!this.#data?.privateKeyId)
+        if (!this.#data.privateKeyId)
             return null;
         return wfKeystore.getKey(this.#data.privateKeyId);
     }
@@ -116,18 +131,18 @@ class WfAccount extends DataItem {
         const publicKey = account.getPublicCryptoEcdhKey();
         if (!publicKey)
             throw new WfProtocolError('Other account does not have an ECDH public key for cryptogtaphic key negotiation', null, WfErrorCode.ACCOUNT);
-        const privateKey = await wfKeystore.getKey(this.#data?.privateCryptoEcdhKeyId || null);
+        const privateKey = await wfKeystore.getKey(this.#data.privateCryptoEcdhKeyId || null);
         if (!privateKey)
             throw new WfProtocolError('No ECDH private key available for cryptogtaphic key negotiation', null, WfErrorCode.ACCOUNT);
         return deriveEcdhRawSecret(privateKey, publicKey);
     }
     async deriveAuthSharedSecret(account) {
         if (!this.isSelf())
-            throw new WfProtocolError('Can only negotiate  authentication secret for own accounts', null, WfErrorCode.ACCOUNT);
+            throw new WfProtocolError('Can only negotiate authentication secret for own accounts', null, WfErrorCode.ACCOUNT);
         const publicKey = account.getPublicAuthEcdhKey();
         if (!publicKey)
             throw new WfProtocolError('Other account does not have an ECDH public key for  authentication secret negotiation', null, WfErrorCode.ACCOUNT);
-        const privateKey = await wfKeystore.getKey(this.#data?.privateAuthEcdhKeyId || null);
+        const privateKey = await wfKeystore.getKey(this.#data.privateAuthEcdhKeyId || null);
         if (!privateKey)
             throw new WfProtocolError('No ECDH private key available for  authentication secret negotiation', null, WfErrorCode.ACCOUNT);
         return deriveEcdhRawSecret(privateKey, publicKey);
@@ -157,7 +172,7 @@ class WfAccount extends DataItem {
         return this;
     }
     getPublicCryptoEcdhKey() {
-        if (!this.#data?.publicCryptoEcdhKey)
+        if (!this.#data.publicCryptoEcdhKey)
             return null;
         return hexToU8a(this.#data.publicCryptoEcdhKey);
     }
@@ -168,7 +183,7 @@ class WfAccount extends DataItem {
         return this;
     }
     getPublicAuthEcdhKey() {
-        if (!this.#data?.publicAuthEcdhKey)
+        if (!this.#data.publicAuthEcdhKey)
             return null;
         return hexToU8a(this.#data.publicAuthEcdhKey);
     }

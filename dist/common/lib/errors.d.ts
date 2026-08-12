@@ -2,7 +2,9 @@
  * @module common/errors
  * @summary Whiteflag JS common error module
  */
-export { WfErrorCode, WfProtocolError, WfRuntimeError, handleError, noNumber, noString };
+export { WfErrorCode, WfProtocolError, WfRuntimeError, ErrorReasons, handleError, noNumber, noString };
+/** Underlying error(s) causing an error */
+type ErrorReasons = Error | string[] | string | null;
 /**
  * Defines Whiteflag protocol error types
  */
@@ -14,7 +16,7 @@ declare enum WfErrorCode {
     /** Whiteflag account error */
     ACCOUNT = "WF_ACCOUNT_ERROR",
     /** Incorrect or missing Whiteflag message meta data */
-    METAHEADER = "WF_METAHEADER_ERROR",
+    METADATA = "WF_METADATA_ERROR",
     /** Whiteflag message format error */
     FORMAT = "WF_FORMAT_ERROR",
     /** Whiteflag message reference error */
@@ -35,17 +37,22 @@ declare enum WfErrorCode {
  * from the blockchain. It should be handled by the application.
  */
 declare class WfProtocolError extends Error {
-    /** The Whiteflag protocol error code */
-    code: string;
-    /** Underlying causes of the error */
-    causes: string[];
+    #private;
     /**
      * Constructs Whiteflag protocol errors
      * @param message a human readable error message
      * @param reasons underlying error(s) causing this error
      * @param code the code identifying the Whiteflag error type
      */
-    constructor(message: string, reasons?: Error | Array<string> | string | null, code?: WfErrorCode);
+    constructor(message: string, reasons?: ErrorReasons, code?: WfErrorCode);
+    /**
+     * The protocol error code
+     */
+    get code(): WfErrorCode;
+    /**
+     * The causes of the error
+     */
+    get causes(): string[];
 }
 /**
  * Error class for Whiteflag JS runtime errors
@@ -56,14 +63,17 @@ declare class WfProtocolError extends Error {
  * or invalid configuration data.
  */
 declare class WfRuntimeError extends Error {
-    /** Underlying causes of the error */
-    causes: string[];
+    #private;
     /**
      * Constructs Whiteflag JS runtime errors
      * @param message a human readable error message
      * @param reasons underlying error(s) causing this error
      */
-    constructor(message: string, reasons?: Error | Array<string> | string | null);
+    constructor(message: string, reasons?: ErrorReasons);
+    /**
+     * The causes of the error
+     */
+    get causes(): string[];
 }
 /**
  * Handles a catched error as a Whiteflag error in a type safe manner

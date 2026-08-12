@@ -8,21 +8,24 @@ export {
 };
 
 /* Dependencies */
-import { Address, Blockchain, BlockchainConfigData, BlockchainStatusData, TransactionData, WfLogger } from '@whiteflagprotocol/common';
+import { Address, Blockchain, BlockchainConfigData, BlockchainStatusData, TransactionData, WfMetaField, WfLogger } from '@whiteflagprotocol/common';
 import { WfErrorCode, WfProtocolError, WfRuntimeError, handleError } from '@whiteflagprotocol/common';
 import { WfAccount } from '@whiteflagprotocol/core';
-import { isString } from '@whiteflagprotocol/util';
+import { ready, isString, objHas } from '@whiteflagprotocol/util';
 
-/* Module imports */
+/* Package modules */
 import { WfState } from './state.ts';
 import { WfBlockListener } from './blockchain.ts';
 import { WfEvent, WfEventEmitter } from './events.ts';
-import { WfMessage, WfMetaField } from './message.ts';
+import { WfMessage } from './message.ts';
 
 /* Related singleton classes */
 const wfLogger: WfLogger = WfLogger.getInstance();
 const wfEvent: WfEventEmitter = WfEventEmitter.getInstance();
 let wfState: WfState;
+
+/* Constants */
+const TIMEOUT = 10000;
 
 /* PRIVATE MODULE DATA */
 /** The configured blockchains */
@@ -32,25 +35,47 @@ let _listeners: Map<string,WfBlockListener> = new Map();
 
 /* MODULE DECLARATIONS */
 /**
- * The Whiteflag blockchain overlay network
+ * The Whiteflag blockchain network layer
  * @todo Test sending transactions and messages
  */
 class WfNetwork {
+    /* CLASS PROPERTIES */
     /** Singleton instantiation token */
     static readonly #sit: Symbol = Symbol('WfNetwork');
     /** Property to keep a single instance of the class */
-    static #instance: WfNetwork;
+    static #instance: WfNetwork;    //NOSONAR
 
     /* CONSTRUCTOR AND STATIC FACTORY METHODS */
     /**
-     * Constructs the Whiteflag blockchain overlay network
+     * Constructs the Whiteflag blockchain network layer
      * @param sit the singleton instantiation token
      */
     private constructor(sit: Symbol) {
         if (sit !== WfNetwork.#sit) {
-            throw new WfRuntimeError('Cannot directly instantiate Whiteflag blockchain overlay network');
+            throw new WfRuntimeError('Cannot directly instantiate Whiteflag blockchain network layer');
         }
+        if (!WfState.isInitialized()) {
+            throw new WfRuntimeError('Whiteflag state must be initialized before the Whiteflag blockchain network layer');
+        }
+        wfState = WfState.getInstance();
         Object.freeze(this);
+    }
+    /**
+     * Initializes the Whiteflag blockchain network layer
+     * @returns the Whiteflag blockchain network layer singular instance
+     * @throws if called before Whiteflag state has been initialized
+     */
+    public static init(): WfNetwork {
+        /* Cannot initialize again */
+        if (this.#instance) {
+            throw new WfRuntimeError('Whiteflag blockchain network layer has already been initialized');
+        }
+        /* Create blockchain network layer */
+        this.#instance = new WfNetwork(this.#sit);
+
+        /* All done */
+        wfEvent.emit(WfEvent.NETWORK_INITIALIZED, this.#instance);
+        return this.#instance;
     }
     /**
      * Gets the blockchain layer
@@ -61,34 +86,38 @@ class WfNetwork {
      */
     public static getInstance(): WfNetwork {
         if (!this.#instance) {
-            wfState = WfState.getInstance();
-            this.#instance = new WfNetwork(this.#sit);
+            throw new WfRuntimeError('Whiteflag blockchain network layer has not been been initialized');
         }
         return this.#instance;
     }
     /**
-     * Waits for the initialized Whiteflag protocol state before instantiating the blockchain layer
+     * Waits for the initialized Whiteflag state before instantiating the blockchain layer
      * @returns the blockchain layer singular instance
      * @remarks This is a safer method to get the blockchain layer instance
      * because it waits for the Whiteflag state to have been initialized.
      */
     public static async readyInstance(): Promise<WfNetwork> {
-        if (!this.#instance) {
-            wfState = await WfState.readyInstance();
-            this.#instance = new WfNetwork(this.#sit);
-        }
+        await ready(this.#instance, 'Timeout waiting for Whiteflag blockchain network layer to initialize', TIMEOUT);
         return this.#instance;
+    }
+
+    /* STATIC METHODS */
+    /**
+     * Indicates if the Whiteflag blockchain network layer has been initialzed
+     */
+    public static isInitialized(): boolean {
+        return !!this.#instance;
     }
 
     /* PUBLIC CLASS METHODS */
     /**
-     * Configures a blockchain
+     * Initializes a blockchain
      * @param bc the blockchain implementation
      * @param config the blockchain configuration data
      * @returns `true` if the blockchain is succesfully configured, else false
      * @emits `blockchain:initialized` when the blockchain is initialized
      */
-    public async initialize(bc: Blockchain, config: BlockchainConfigData): Promise<boolean> {
+    public async initBlockchain(bc: Blockchain, config: BlockchainConfigData): Promise<boolean> {
         /* Check if blockchain already exists */
         if (_blockchains.has(bc.name)) {
             throw new WfRuntimeError(`Blockchain ${bc.name} already exists`);
@@ -222,7 +251,7 @@ class WfNetwork {
      */
     public async sendMessage(blockchain: string, message: WfMessage): Promise<TransactionData> {
         /* Check if message has been encoded */
-        if (!message.isFinal()) throw new WfRuntimeError(`Message to send on blockchain ${blockchain} has not been encoded`);
+        if (!message.encoded) throw new WfRuntimeError(`Message to send on blockchain ${blockchain} has not been encoded`);
 
         /* Check sender */
         const sender = message.getMeta(WfMetaField.ORIGINATOR_ADDR) as Address;
@@ -294,7 +323,7 @@ class WfNetwork {
      * @returns the data with the transaction result
      */
     #emitTransactionResult(tx: TransactionData): TransactionData {
-        if (Object.hasOwn(tx, 'success')) {
+        if (objHas(tx, 'success')) {
             if (tx.success) wfEvent.emit(WfEvent.TRANSACTION_INCLUDED, tx);
         } else {
             wfEvent.emit(WfEvent.TRANSACTION_PENDING, tx);

@@ -5,8 +5,10 @@ skinparam linetype ortho
 left footer WFJS Overview Class Diagram
 
 package @whiteflagprotocol/main {
+    class WfEventEmitter {}
+    class WfNetwork {}
+    class WfProtocol {}
     class WfState {}
-    class WfBlockchainState {}
     class WfMessage {
         {static} +create(type, version) : WfMessage
         {static} +deserialize(data) : WfMessage

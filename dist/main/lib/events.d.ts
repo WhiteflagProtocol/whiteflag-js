@@ -1,25 +1,32 @@
 /**
  * @module main/events
- * @summary Whiteflag JS protocol events module
- * @todo Connect events for full protocol message handling
+ * @summary Whiteflag JS events module
  */
-export { WfEvent, WfEventType, WfEventData, WfEventEmitter };
+export { WfEvent, WfEventType, WfEvents, WfEventEmitter, WfEventListener, WfEventData, WfEventDataType };
 import { EventEmitter } from 'node:events';
 import { Blockchain, TransactionData, LogLevel } from '@whiteflagprotocol/common';
 import { WfAccount, WfOriginator } from '@whiteflagprotocol/core';
-import { WfMessage } from './message.ts';
-import { WfBlockListener } from './blockchain.ts';
 import { WfState } from './state.ts';
-/** Function that listens to log events */
-export type EventListener = (data: EventData) => void;
-/** All data types that can be emitted with an event */
-export type EventData = WfState | WfMessage | WfAccount | WfOriginator | WfBlockListener | Blockchain | TransactionData | TransactionData[];
+import { WfBlockListener } from './blockchain.ts';
+import { WfMessage } from './message.ts';
+import { WfProtocol } from './protocol.ts';
+import { WfNetwork } from './network.ts';
+/** Function that listens to Whiteflag events */
+type WfEventListener = (data: WfEventData) => void;
+/** All data types that can be emitted with a Whiteflag event */
+type WfEventData = WfEventDataType<any>;
+/** Type of the data passed by specific Whiteflag event, i.e. the type of the first parameter */
+type WfEventDataType<Event extends keyof WfEvents> = Record<keyof WfEvents, any[]>[Event][0];
 /**
- * Whiteflag protocol event types
+ * Whiteflag event types
  */
 declare enum WfEventType {
-    /** Events related to the Whiteflag protocol state */
+    /** Events related to the Whiteflag state */
     STATE = "state",
+    /** Events related to the Whiteflag blockchain network */
+    NETWORK = "network",
+    /** Events related to the Whiteflag protocol */
+    PROTOCOL = "protocol",
     /** Events related to Whiteflag messages */
     MESSAGE = "message",
     /** Events related to a blockchain */
@@ -31,15 +38,23 @@ declare enum WfEventType {
     /** Events related to a blockchain account */
     ACCOUNT = "account",
     /** Events related to a Whiteflag originator */
-    ORIGINATOR = "originator"
+    ORIGINATOR = "originator",
+    /** Events realted to an error */
+    ERROR = "error"
 }
 /**
- * Whiteflag protocol event definitions
+ * Whiteflag event definitions
  */
 declare enum WfEvent {
-    /** Emitted when the Whiteflag protocol state,
+    /** Emitted when the Whiteflag state
      *  has been initialized */
     STATE_INITIALIZED = "state:initialized",
+    /** Emitted when the Whiteflag blockchain network layer
+     *  has been initialized */
+    NETWORK_INITIALIZED = "network:initialized",
+    /** Emitted when the Whiteflag protocol
+     *  has been initialized */
+    PROTOCOL_INITIALIZED = "protocol:initialized",
     /** Emitted when a message has been received,
      *  but not yet decrypted, decoded and verified*/
     MESSAGE_RECEIVED = "message:received",
@@ -69,7 +84,7 @@ declare enum WfEvent {
     BLOCKCHAIN_DISCONNECTED = "blockchain:disconnected",
     /** Emitted when the block listener is started,
      *  i.e. when started listening for messages in blocks */
-    BLOCKCHAIN_LISTENING = "blockchain:paused",
+    BLOCKCHAIN_LISTENING = "blockchain:listening",
     /** Emitted when the block listener is paused,
      *  i.e. not listening for messages in blocks */
     BLOCKCHAIN_PAUSED = "blockchain:paused",
@@ -99,13 +114,17 @@ declare enum WfEvent {
     ORIGINATOR_DISCOVERED = "originator:discovered",
     /** Emitted when an originatar has been authenticated,
      *  i.e. the origintaor has at least one valid account */
-    ORIGINATOR_AUTHENTICATED = "originator:authenticated"
+    ORIGINATOR_AUTHENTICATED = "originator:authenticated",
+    /** Emitted when an arror has occured */
+    ERROR = "error"
 }
 /**
- * Whiteflag protocol events and associated data
+ * Whiteflag events and associated data
  */
-interface WfEventData {
+interface WfEvents {
     [WfEvent.STATE_INITIALIZED]: [state: WfState];
+    [WfEvent.NETWORK_INITIALIZED]: [network: WfNetwork];
+    [WfEvent.PROTOCOL_INITIALIZED]: [protocol: WfProtocol];
     [WfEvent.MESSAGE_RECEIVED]: [message: WfMessage];
     [WfEvent.MESSAGE_DECODED]: [message: WfMessage];
     [WfEvent.MESSAGE_VALIDATED]: [message: WfMessage];
@@ -126,6 +145,7 @@ interface WfEventData {
     [WfEvent.ACCOUNT_VALIDATED]: [account: WfAccount];
     [WfEvent.ORIGINATOR_DISCOVERED]: [originator: WfOriginator];
     [WfEvent.ORIGINATOR_AUTHENTICATED]: [originator: WfOriginator];
+    [WfEvent.ERROR]: [err: Error];
 }
 /**
  * The Whiteflag event emitter
@@ -135,7 +155,7 @@ interface WfEventData {
  * originator, etc. This allows different parts of a Whiteflag application to
  * notify and transfer data to other parts.
  */
-declare class WfEventEmitter extends EventEmitter<WfEventData> {
+declare class WfEventEmitter extends EventEmitter<WfEvents> {
     #private;
     /**
      * Constructs the Whiteflag event emitter
@@ -148,28 +168,28 @@ declare class WfEventEmitter extends EventEmitter<WfEventData> {
      */
     static getInstance(): WfEventEmitter;
     /**
-     * Adds a listener to all Whiteflag protocol events
+     * Adds a listener to all Whiteflag events
      * @param listener the callback function to be called upon all events
      * @returns this Whiteflag event emitter, for chaining functions
      */
-    onAllEvents(listener: EventListener): this;
+    onAllEvents(listener: WfEventListener): this;
     /**
-     * Removes a listener from all Whiteflag protocol events
+     * Removes a listener from all Whiteflag events
      * @param listener the callback function to be removed from all events
      * @returns this Whiteflag event emitter, for chaining functions
      */
-    offAllEvents(listener: EventListener): this;
+    offAllEvents(listener: WfEventListener): this;
     /**
-     * Activates the logging of all protocol events
-     * @param level the minimum level of the generated logs, default is `INFO`
+     * Activates the logging of protocol events
+     * @param level the highest level of the generated logs, default is `INFO`
      * @returns this Whiteflag event emitter, for chaining functions
-     * @remarks The logging level determines the minumum level at which the
+     * @remarks The logging level determines the highest level at which the
      * logs are generated, not which events are logged. If set at `INFO` it
      * means that the logs will be at `INFO`, `DEBUG` and `TRACE`, depending
-     * on the event. If set to the highest level `TRACE`, all logs will be at
+     * on the event. If set to the lowest level `TRACE`, all logs will be at
      * level `TRACE`. It does not affect the level at which logs are kept, as
      * that is determined by the logger. Once logging of events is activated,
      * it cannot be deactivated, but the log level can still be changed.
      */
-    logAllEvents(level?: LogLevel): this;
+    logEvents(level?: LogLevel): this;
 }

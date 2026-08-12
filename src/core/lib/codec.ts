@@ -386,7 +386,7 @@ function encodeLatLong(latlongStr: string): BinaryBuffer {
     /* Sign of latlong coordinates */
     if (latlongStr.startsWith('-')) {
         buffer.insertBytes([0x00], 1);
-    };
+    }
     if (latlongStr.startsWith('+')) {
        buffer.insertBytes([0x80], 1);
     }

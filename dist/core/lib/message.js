@@ -1,32 +1,33 @@
 'use strict';
 var _a;
 export { WfCoreMessage, isValidMessage, validateMessage, encryptMessage, decryptMessage };
-import { WfVersion, WfMsgType, WfCryptoMethod, WfProtocolError, WfErrorCode, WfRuntimeError } from '@whiteflagprotocol/common';
-import { BinaryBuffer, DataItem, isString, deepCopy } from '@whiteflagprotocol/util';
+import { WfVersion, WfMsgType, WfMsgField, WfCryptoMethod, WfProtocolError, WfErrorCode, WfRuntimeError } from '@whiteflagprotocol/common';
+import { BinaryBuffer, DataItem, isObject, isString, objHasNot, deepCopy } from '@whiteflagprotocol/util';
 import { encryptMsg, decryptMsg, deriveKey } from '@whiteflagprotocol/crypto';
 import { decodeField, encodeField, isValidValue } from "./codec.js";
 import msgSpec_v1 from '../static/v1/wf-msg-structure.json' with { type: 'json' };
 const EMPTYSTR = '';
+const HEADERLENGTH = 71;
 export const WFMSG_PREFIX = 'WF';
-export const WFMSG_NOENCRYPT = '0';
 const MSGSPEC = compileMsgSpec();
 class WfCoreMessage extends DataItem {
     #data;
     #header;
     #body;
-    #version = WfVersion.v1;
-    #type;
     #binary = BinaryBuffer.empty();
+    #encoded = false;
+    #decoded = false;
     #final = false;
     constructor(data, binary, id, ddat = Symbol('WfCoreMessage')) {
         super(data, id, ddat);
         this.#data = super.getDataReference(ddat);
-        if (binary)
+        if (binary) {
             this.#binary = binary;
-        this.#header = this.#data?.MessageHeader;
-        this.#body = this.#data?.MessageBody;
-        this.#type = this.#data?.MessageHeader['MessageCode'];
-        this.#version = this.#data?.MessageHeader['Version'];
+            if (this.#binary.length > HEADERLENGTH)
+                this.#encoded = true;
+        }
+        this.#header = this.#data.MessageHeader;
+        this.#body = this.#data.MessageBody;
     }
     static create(msgType, version = WfVersion.v1) {
         const data = {
@@ -39,7 +40,7 @@ class WfCoreMessage extends DataItem {
         const errors = validateMessage(message);
         if (errors.length > 0)
             throw new WfProtocolError('Invalid message', errors, WfErrorCode.FORMAT);
-        const wfMessage = this.create(message.MessageHeader['MessageCode'], message.MessageHeader['Version']);
+        const wfMessage = this.create(message.MessageHeader[WfMsgField.MSGCODE], message.MessageHeader[WfMsgField.VERSION]);
         wfMessage.setHeader(message.MessageHeader);
         wfMessage.setBody(message.MessageBody);
         return wfMessage;
@@ -48,7 +49,7 @@ class WfCoreMessage extends DataItem {
         const header = this.extractHeader(message);
         const data = {
             MessageHeader: header,
-            MessageBody: this.generateBody(WfMsgType.unknown, header['version'])
+            MessageBody: this.generateBody(WfMsgType.unknown, header[WfMsgField.VERSION])
         };
         return new this(data, message);
     }
@@ -64,9 +65,9 @@ class WfCoreMessage extends DataItem {
             throw new WfProtocolError(`Undefined encryption method: ${encryption}`, null, WfErrorCode.ENCRYPTION);
         }
         const header = this.generateHeader(WfMsgType.unknown, version);
-        header['Prefix'] = prefix;
-        header['Version'] = version;
-        header['EncryptionIndicator'] = encryption;
+        header[WfMsgField.PREFIX] = prefix;
+        header[WfMsgField.VERSION] = version;
+        header[WfMsgField.ENCRYPTION] = encryption;
         return header;
     }
     static generateHeader(msgType, version = WfVersion.v1) {
@@ -74,24 +75,37 @@ class WfCoreMessage extends DataItem {
         for (const field of Object.keys(MSGSPEC[msgType][version].header)) {
             header[field] = EMPTYSTR;
         }
-        header['Prefix'] = WFMSG_PREFIX;
-        header['Version'] = version;
-        header['MessageCode'] = msgType;
+        header[WfMsgField.PREFIX] = WFMSG_PREFIX;
+        header[WfMsgField.VERSION] = version;
+        header[WfMsgField.MSGCODE] = msgType;
         return header;
     }
     static generateBody(msgType, version = WfVersion.v1, testMsg = false) {
         let body = Object.create(null);
         if (testMsg)
-            body['PseudoMessageCode'] = msgType;
+            body[WfMsgField.PSEUDOMSGCODE] = msgType;
         for (const field of Object.keys(MSGSPEC[msgType][version].body)) {
             body[field] = EMPTYSTR;
         }
         return body;
     }
-    isFinal() {
-        if (this.#final)
-            return true;
-        return false;
+    get encoded() {
+        return this.#encoded;
+    }
+    get decoded() {
+        return this.#decoded;
+    }
+    get encrypted() {
+        return (this.encoded && this.encryption !== WfCryptoMethod.none);
+    }
+    get encryption() {
+        return this.#header[WfMsgField.ENCRYPTION] || WfCryptoMethod.none;
+    }
+    get type() {
+        return this.#data.MessageHeader[WfMsgField.MSGCODE];
+    }
+    get version() {
+        return this.#data.MessageHeader[WfMsgField.VERSION];
     }
     isValid() {
         if (this.validate().length > 0)
@@ -102,22 +116,29 @@ class WfCoreMessage extends DataItem {
         return checkMsgSegments(this.#header, this.#body);
     }
     async encode(account, ikm, iv) {
-        if (!this.#final) {
-            const errors = this.validate();
-            if (errors.length > 0) {
-                throw new WfProtocolError('Cannot encode message', errors, WfErrorCode.FORMAT);
-            }
-            await this.#encodeHeader();
-            await this.#encodeBody();
-            if (this.#header['EncryptionIndicator'] !== WFMSG_NOENCRYPT) {
-                if (!ikm)
-                    throw new WfRuntimeError('Missing encryption key');
-                if (!account)
-                    throw new WfRuntimeError('Missing originator account');
-                await this.#encrypt(account, ikm, iv);
-            }
-            this.#final = true;
+        if (this.#final) {
+            if (this.#encoded)
+                return this;
+            throw new WfRuntimeError(`Cannot re-encode a decoded message`);
         }
+        else if (this.#encoded) {
+            throw new WfRuntimeError(`Cannot encode an encoded message`);
+        }
+        const errors = this.validate();
+        if (errors.length > 0) {
+            throw new WfProtocolError('Cannot encode message', errors, WfErrorCode.FORMAT);
+        }
+        this.#encodeHeader();
+        this.#encodeBody();
+        if (this.encryption !== WfCryptoMethod.none) {
+            if (!ikm)
+                throw new WfRuntimeError('Missing encryption key');
+            if (!account)
+                throw new WfRuntimeError('Missing originator account');
+            await this.#encrypt(account, ikm, iv);
+        }
+        this.#encoded = true;
+        this.#final = true;
         return this;
     }
     async decode(account, ikm, iv) {
@@ -126,7 +147,7 @@ class WfCoreMessage extends DataItem {
         if (this.#binary.length === 0)
             throw new WfRuntimeError(`No binary message to decode`);
         let buffer;
-        if (this.#header['EncryptionIndicator'] === WFMSG_NOENCRYPT) {
+        if (this.encryption === WfCryptoMethod.none) {
             buffer = this.#binary;
         }
         else {
@@ -137,13 +158,14 @@ class WfCoreMessage extends DataItem {
             buffer = await this.#decrypt(account, ikm, iv);
         }
         let errors = [];
-        errors.push(...await this.#decodeHeader(buffer));
-        errors.push(...await this.#decodeBody(buffer));
+        errors.push(...this.#decodeHeader(buffer), ...this.#decodeBody(buffer));
         if (errors.length === 0)
             errors = this.validate();
         if (errors.length > 0) {
-            throw new WfProtocolError(`Cannot decode ${this.#type} message`, errors, WfErrorCode.FORMAT);
+            throw new WfProtocolError(`Cannot decode ${this.type} message`, errors, WfErrorCode.FORMAT);
         }
+        this.#encoded = false;
+        this.#decoded = true;
         this.#final = true;
         return this;
     }
@@ -193,13 +215,13 @@ class WfCoreMessage extends DataItem {
             return false;
         for (const field of Object.keys(this.#header)) {
             if (field === fieldName) {
-                if (field === 'Prefix' && value !== WFMSG_PREFIX)
+                if (field === WfMsgField.PREFIX && value !== WFMSG_PREFIX)
                     return false;
-                if (field === 'Version' && value !== this.#header[field])
+                if (field === WfMsgField.VERSION && value !== this.#header[field])
                     return false;
-                if (field === 'MessageCode') {
-                    if (this.#type === WfMsgType.unknown) {
-                        this.#setType(value);
+                if (field === WfMsgField.MSGCODE) {
+                    if (this.type === WfMsgType.unknown) {
+                        this.#replaceBody(value, false);
                     }
                     else if (value !== this.#header[field])
                         return false;
@@ -222,7 +244,7 @@ class WfCoreMessage extends DataItem {
             return false;
         for (const field of Object.keys(this.#body)) {
             if (field === fieldName) {
-                if (field === 'PseudoMessageCode') {
+                if (field === WfMsgField.PSEUDOMSGCODE) {
                     this.#replaceBody(value, true);
                 }
                 else {
@@ -255,46 +277,39 @@ class WfCoreMessage extends DataItem {
             return this.#binary.toU8a();
         return new Uint8Array(0);
     }
-    #setType(type) {
-        if (this.#type !== WfMsgType.unknown) {
-            throw new WfRuntimeError('Message type already set');
-        }
-        this.#type = type;
-        this.#replaceBody(type, false);
-    }
-    async #encodeHeader() {
+    #encodeHeader() {
         for (const field of Object.keys(this.#header)) {
-            const encoding = MSGSPEC[this.#type][this.#version].header[field].encoding;
-            this.#binary.append(encodeField(this.#header[field], encoding, this.#version));
+            const encoding = MSGSPEC[this.type][this.version].header[field].encoding;
+            this.#binary.append(encodeField(this.#header[field], encoding, this.version));
         }
     }
-    async #decodeHeader(buffer) {
+    #decodeHeader(buffer) {
         let errors = [];
-        for (const field of Object.keys(MSGSPEC[this.#type][this.#version].header)) {
-            if (!this.setHeaderField(field, decodeHeaderField(buffer, field, this.#type, this.#version))) {
+        for (const field of Object.keys(MSGSPEC[this.type][this.version].header)) {
+            if (!this.setHeaderField(field, decodeHeaderField(buffer, field, this.type, this.version))) {
                 errors.push(`Header field ${field} could not be set`);
             }
         }
         return errors;
     }
-    async #encodeBody() {
-        let msgType = this.#type;
+    #encodeBody() {
+        let msgType = this.type;
         const body = this.#body;
         for (const field of Object.keys(body)) {
-            const encoding = MSGSPEC[msgType][this.#version].body[field].encoding;
-            this.#binary.append(encodeField(body[field], encoding, this.#version));
-            if (field === 'PseudoMessageCode')
+            const encoding = MSGSPEC[msgType][this.version].body[field].encoding;
+            this.#binary.append(encodeField(body[field], encoding, this.version));
+            if (field === WfMsgField.PSEUDOMSGCODE)
                 msgType = body[field];
         }
     }
-    async #decodeBody(buffer) {
+    #decodeBody(buffer) {
         let errors = [];
-        let msgType = this.#type;
-        let msgSpec = MSGSPEC[this.#type][this.#version];
+        let msgType = this.type;
+        let msgSpec = MSGSPEC[this.type][this.version];
         let offset = 0;
         if (msgType === WfMsgType.T) {
-            const field = 'PseudoMessageCode';
-            if (this.setBodyField(field, decodeBodyField(buffer, field, msgType, offset, this.#version))) {
+            const field = WfMsgField.PSEUDOMSGCODE;
+            if (this.setBodyField(field, decodeBodyField(buffer, field, msgType, offset, this.version))) {
                 const fieldSpec = msgSpec.body[field];
                 offset = fieldSpec.endBit - fieldSpec.startBit;
                 msgType = this.#body[field];
@@ -303,9 +318,9 @@ class WfCoreMessage extends DataItem {
                 errors.push(`Body field ${field} could not be decoded`);
             }
         }
-        msgSpec = MSGSPEC[msgType][this.#version];
+        msgSpec = MSGSPEC[msgType][this.version];
         for (const field of Object.keys(msgSpec.body)) {
-            if (!this.setBodyField(field, decodeBodyField(buffer, field, msgType, offset, this.#version))) {
+            if (!this.setBodyField(field, decodeBodyField(buffer, field, msgType, offset, this.version))) {
                 errors.push(`Body field ${field} could not be decoded`);
             }
         }
@@ -313,13 +328,13 @@ class WfCoreMessage extends DataItem {
     }
     #replaceBody(type, testMsg = false) {
         Object.keys(this.#body).forEach(field => delete this.#body[field]);
-        Object.assign(this.#body, _a.generateBody(type, this.#version, testMsg));
+        Object.assign(this.#body, _a.generateBody(type, this.version, testMsg));
     }
     async #encrypt(account, ikm, iv) {
-        this.#binary = await encryptMessage(this.#binary, this.#header['EncryptionIndicator'], ikm, account.getBinAddress(), iv, this.#header['Version']);
+        this.#binary = await encryptMessage(this.#binary, this.encryption, ikm, account.getBinAddress(), iv, this.#header[WfMsgField.VERSION]);
     }
     async #decrypt(account, ikm, iv) {
-        return decryptMessage(this.#binary, this.#header['EncryptionIndicator'], ikm, account.getBinAddress(), iv, this.#header['Version']);
+        return decryptMessage(this.#binary, this.encryption, ikm, account.getBinAddress(), iv, this.#header[WfMsgField.VERSION]);
     }
 }
 _a = WfCoreMessage;
@@ -329,15 +344,15 @@ function isValidMessage(message) {
     return true;
 }
 function validateMessage(message) {
-    if (!(message instanceof Object))
-        throw new TypeError('Not an object');
+    if (!isObject(message))
+        throw new TypeError('Invalid message object');
     if (message instanceof WfCoreMessage)
         return message.validate();
     let errors = [];
-    if (!message?.MessageHeader || !(message?.MessageHeader instanceof Object)) {
+    if (!isObject(message.MessageHeader)) {
         errors.push('Missing or invalid message header');
     }
-    if (!message?.MessageBody || !(message?.MessageBody instanceof Object)) {
+    if (!isObject(message.MessageBody)) {
         errors.push('Missing or invalid message body');
     }
     if (errors.length > 0)
@@ -380,7 +395,7 @@ function compileMsgSpec() {
 }
 function compileMsgSpecRegex(segSpec) {
     for (const field of Object.keys(segSpec)) {
-        if (segSpec[field]?.pattern) {
+        if (segSpec[field].pattern) {
             segSpec[field].regex = new RegExp(segSpec[field].pattern);
         }
     }
@@ -388,22 +403,21 @@ function compileMsgSpecRegex(segSpec) {
 }
 function decodeHeaderField(message, field, msgType, version = WfVersion.v1) {
     const msgSpec = MSGSPEC[msgType][version];
-    return decodeField(message.extract(msgSpec.header[field]?.startBit, msgSpec.header[field]?.endBit), msgSpec.header[field]?.encoding);
+    return decodeField(message.extract(msgSpec.header[field].startBit, msgSpec.header[field].endBit), msgSpec.header[field].encoding);
 }
 function decodeBodyField(message, field, msgType, bitOffset = 0, version = WfVersion.v1) {
     const msgSpec = MSGSPEC[msgType][version];
-    return decodeField(message.extract(msgSpec.body[field]?.startBit + bitOffset, msgSpec.body[field]?.endBit + bitOffset), msgSpec.body[field]?.encoding);
+    return decodeField(message.extract(msgSpec.body[field].startBit + bitOffset, msgSpec.body[field].endBit + bitOffset), msgSpec.body[field].encoding);
 }
 function checkMsgSegments(header, body) {
     let errors = [];
-    if (!('Version' in header))
+    if (!(WfMsgField.VERSION in header))
         errors.push('Missing protocol version');
-    if (!('MessageCode' in header))
+    if (!(WfMsgField.MSGCODE in header))
         errors.push('Missing message type code');
     if (errors.length > 0)
         return errors;
-    errors.push(...checkMsgHeader(header, header['MessageCode'], header['Version']));
-    errors.push(...checkMsgBody(body, header['MessageCode'], header['Version']));
+    errors.push(...checkMsgHeader(header, header[WfMsgField.MSGCODE], header[WfMsgField.VERSION]), ...checkMsgBody(body, header[WfMsgField.MSGCODE], header[WfMsgField.VERSION]));
     return errors;
 }
 function checkMsgHeader(header, msgType, version = WfVersion.v1) {
@@ -415,7 +429,7 @@ function checkMsgBody(body, msgType, version = WfVersion.v1) {
 function checkFields(segment, segSpec, version = WfVersion.v1) {
     let errors = [];
     for (const field of Object.keys(segSpec)) {
-        if (!Object.hasOwn(segment, field)) {
+        if (objHasNot(segment, field)) {
             errors.push(`Missing ${field} field`);
             continue;
         }
@@ -426,7 +440,7 @@ function checkFields(segment, segSpec, version = WfVersion.v1) {
             errors.push(`${field} field has no value`);
             continue;
         }
-        if (segSpec[field]?.regex instanceof RegExp) {
+        if (segSpec[field].regex instanceof RegExp) {
             if (!segSpec[field].regex.test(segment[field])) {
                 errors.push(`Value of ${field} field does not match ${segSpec[field].pattern} pattern`);
             }
@@ -443,7 +457,7 @@ function checkEncryption(method) {
     if (method === undefined)
         return false;
     if (isString(method)) {
-        if (method === WFMSG_NOENCRYPT)
+        if (method === WfCryptoMethod.none)
             return true;
         if (Object.keys(WfCryptoMethod).includes(method))
             return true;
@@ -481,9 +495,9 @@ function checkVersion(version) {
 }
 function extractUnencryptedHeader(message) {
     return {
-        prefix: extractHeaderField(message, 'Prefix'),
-        version: extractHeaderField(message, 'Version'),
-        encryption: extractHeaderField(message, 'EncryptionIndicator')
+        prefix: extractHeaderField(message, WfMsgField.PREFIX),
+        version: extractHeaderField(message, WfMsgField.VERSION),
+        encryption: extractHeaderField(message, WfMsgField.ENCRYPTION)
     };
 }
 function extractHeaderField(message, field) {
@@ -491,14 +505,14 @@ function extractHeaderField(message, field) {
     return decodeField(message.extract(fieldSpec.startBit, fieldSpec.endBit), fieldSpec.encoding);
 }
 function splitEncryptedMsg(message) {
-    const split = MSGSPEC[WfMsgType.A][WfVersion.v1].header['EncryptionIndicator'].endBit;
+    const split = MSGSPEC[WfMsgType.A][WfVersion.v1].header[WfMsgField.ENCRYPTION].endBit;
     return {
         unencrypted: message.extract(0, split).toU8a(),
         encrypted: message.extract(split, message.length).toU8a()
     };
 }
 function mergeEncryptedMsg(unenecrypted, encrypted) {
-    const split = MSGSPEC[WfMsgType.A][WfVersion.v1].header['EncryptionIndicator'].endBit;
+    const split = MSGSPEC[WfMsgType.A][WfVersion.v1].header[WfMsgField.ENCRYPTION].endBit;
     return BinaryBuffer
         .fromU8a(unenecrypted, split)
         .appendU8a(encrypted);

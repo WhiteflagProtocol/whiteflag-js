@@ -3,11 +3,11 @@
  * @summary Whiteflag JS core account module
  */
 export { WfAccount, WfAccountData };
-import { Address, Blockchain } from '@whiteflagprotocol/common';
+import { Address, Blockchain, TransactionHash } from '@whiteflagprotocol/common';
 import { KeyId } from '@whiteflagprotocol/crypto';
 import { ByteArray, Base64, DataItem, Hex, Json, Serializable } from '@whiteflagprotocol/util';
 /**
- * Whiteflag account data structure as used by the `WfOriginator` class
+ * Whiteflag account data structure as used by the `WfAccount` class
  */
 interface WfAccountData extends Serializable {
     /** The name identifying the blockchain of the account */
@@ -20,6 +20,8 @@ interface WfAccountData extends Serializable {
     readonly publicKey?: Hex;
     /** The identifier of the private key of the account */
     readonly privateKeyId?: KeyId;
+    /** Indicates whether the account is authenticated */
+    authMessages: TransactionHash[];
     /** The balance of the account */
     balance?: number;
     /** The identifier of the private ECDH key for encryption key negotiation */
@@ -51,6 +53,22 @@ declare class WfAccount extends DataItem<WfAccountData> {
      * a static factory method should be used.
      */
     constructor(data: WfAccountData);
+    /**
+     * Indicates if this is an own account, i.e. if it holds a private key
+     */
+    get self(): boolean;
+    /**
+     * The blockchain address of the account
+     */
+    get address(): Address;
+    /**
+     * The blockchain name of the account
+     */
+    get blockchain(): string;
+    /**
+     * Indicates if the account has at least one valid authentication message
+     */
+    get authenticated(): boolean;
     /**
      * Deserializes the blockchain account data
      * @param data the base64 encoded JSON serialized account data

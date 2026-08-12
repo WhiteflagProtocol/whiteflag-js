@@ -38,9 +38,9 @@
         "@whiteflagprotocol/util": "file:./dist/util"
     },
     "devDependencies": {
-        "@types/node": "^25.5.0",
+        "@types/node": "latest",
         "copyfiles": "latest",
-        "mocha": "^11.7.5",
+        "mocha": "^12.0.3",
         "npm-run-all": "latest",
         "rimraf": "latest",
         "typedoc": "latest",
@@ -48,18 +48,18 @@
     },
     "scripts": {
         "test": "tsc && mocha --recursive --sort --check-leaks",
-        "docs:cleanup": "rimraf -g ./docs/typedoc/**/*",
-        "docs:typedoc": "typedoc",
         "docs": "npm-run-all docs:*",
-        "build:cleanup": "rimraf -g ./dist/**/*.md ./dist/**/*.map ./dist/**/*.json ./dist/**/*.js ./dist/**/*.ts",
+        "docs:cleanup": "rimraf -g ./docs/typedoc/*",
+        "docs:typedoc": "typedoc",
+        "build": "npm-run-all build:*",
+        "build:cleanup": "rimraf -g ./dist/*",
         "build:compile": "tsc --declaration false --removeComments true",
         "build:declaration": "tsc --emitDeclarationOnly --declaration true --removeComments false",
         "build:packages": "copyfiles -u 1 src/**/package.json src/**/*.md dist",
         "build:test": "mocha --recursive --sort --check-leaks --reporter dot",
-        "build:docs": "npm run docs",
-        "build": "npm-run-all build:*"
+        "build:docs": "npm run docs"
     },
     "engines": {
-        "node": ">=22"
+        "node": ">=24"
     }
 }

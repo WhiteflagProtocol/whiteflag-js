@@ -6,8 +6,13 @@
 export {
     Failed,
     Timeout,
+    ErrorHandler,
+    StreamConsumer,
+    ChainedFunction,
+    FunctionChain,
     ignore,
     delay,
+    ready,
     retryPromise,
     timeoutPromise,
     readStream
@@ -15,20 +20,27 @@ export {
 
 /* Constants */
 const DEFAULT_RETRIES = 2;
+const DEFAULT_INTERVAL = 50;
 const DEFAULT_TIMEOUT = 1000;
 
 /* MODULE DECLARATIONS */
+/** Function that operates on data in a function chain */
+type ChainedFunction<D> = (data: D, ...args: any) => Promise<D | undefined>;
 /** Function that listens for errors */
-export type ErrorHandler = (err: Error, ...args: any) => void;
+type ErrorHandler = (err: Error, ...args: any) => void;
 /** Function that handles the chuncks of a stream */
-export type StreamConsumer = (data: any, ...args: any) => Promise<any>;
+type StreamConsumer = (data: any, ...args: any) => Promise<any>;
+
 /**
  * Error class to indicate multiple failed attempts
  * @extends Error
  */
 class Failed extends AggregateError {
+    /* CLASS PROPERTIES */
     /** The number of retries before failure */
-    public readonly retries: number;
+    readonly #retries: number;
+
+    /* CONSTRUCTOR */
     /**
      * Constructs a failed aggregate error with the underlying errors
      * @param message a human readable error message
@@ -37,7 +49,15 @@ class Failed extends AggregateError {
     constructor(message: string, errors: Error[], retries: number) {
         super(errors, message);
         this.name = this.constructor.name;
-        this.retries = retries;
+        this.#retries = retries;
+    }
+
+    /* PUBLIC PROPERTY GETTERS */
+    /**
+     * The number of retries before failure
+     */
+    get retries(): number {
+        return +this.#retries;
     }
 }
 /**
@@ -45,6 +65,7 @@ class Failed extends AggregateError {
  * @extends Error
  */
 class Timeout extends Error {
+    /* CONSTRUCTOR */
     /**
      * Constructs a timeout error
      * @param message a human readable error message
@@ -54,12 +75,89 @@ class Timeout extends Error {
         this.name = this.constructor.name;
     }
 }
+/**
+ * Class for processing a data element by a chained sequence of functions
+ * @template D the data element processed by the function chain
+ * @remarks A function chain processes a data element by passing sequentally
+ * to the functions added to chain, with the resulting (altered) data element
+ * retruned by each function passed to the next. The result of the chain is the
+ * resulting data element of the last function in the chain. All functions must
+ * accept the same parameters, with the data element processed by the chain
+ * being the first. The chain may hold zero or more functions; if the chain
+ * contains no functions, the execution of the chain returns the data element
+ * unaltered.
+ */
+class FunctionChain<D> {
+    /** A chain of functions */
+    readonly #functions = new Set<ChainedFunction<D>>();
+
+    /* STATIC FACTORY METHODS */
+    /**
+     * Creates a new function chain
+     * @returns an empty function chain
+     */
+    public static create(): FunctionChain<any> {
+        return new this();
+    }
+
+    /* PUBLIC PROPERTY GETTERS */
+    /**
+     * The size of the chain, i.e. the number of functions
+     */
+    get size(): number {
+        return +this.#functions.size;
+    }
+
+    /* PUBLIC CLASS METHODS */
+    /**
+     * Adds a function to the function chain
+     * @param fn the function to add to function chain
+     * @returns this function chain
+     */
+    public add(fn: ChainedFunction<D>): this {
+        this.#functions.add(fn);
+        return this;
+    }
+    /**
+     * Checks if the function chain includes the specifed function
+     * @param fn the function to check if included
+     * @returns `true` if the function is included, else `false`
+     */
+    public includes(fn: ChainedFunction<D>): boolean {
+        return this.#functions.has(fn);
+    }
+    /**
+     * Removes a function from the function chain
+     * @param fn the function to remove from the function chain
+     * @returns this function chain
+     */
+    public remove(fn: ChainedFunction<D>): this {
+        this.#functions.delete(fn);
+        return this;
+    }
+    /**
+     * Executes the function chain, calling all functions sequentailly in the order added
+     * @param data the data element passed to the first function of the sequence
+     * @param args optional additional arguments passed to each function in the chain
+     * @returns the resulting data after sequential processing by all functions in the chain,
+     * or `undefined` if one of the functions in the chain returned underfined
+     */
+    public async execute(data: D, args: any[] = []): Promise<D | undefined> {
+        let result: D = data;
+        for (const fn of this.#functions) {
+            const output = await fn(result, ...args);
+            if (output === undefined) return;
+            result = output;
+        }
+        return result;
+    }
+}
 
 /* MODULE FUNCTIONS */
 /**
  * Ignores its arguments and does nothing else
  */
-function ignore(...args: any): void {}
+function ignore(...args: any): void { return; }
 /** 
  * Delays for the given time
  * @param timeout the time to delay in milliseconds
@@ -68,7 +166,24 @@ async function delay(timeout: number = DEFAULT_TIMEOUT): Promise<void> {
     return new Promise((resolve) => {
         setTimeout(resolve, timeout)
     });
-} 
+}
+/**
+ * Waits until an object exists
+ * @param obj the object to check 
+ * @param msg the error message if a timeout occurs
+ * @param timeout the timeout in milliseconds
+ * @param interval the interval between checks in milliseconds
+ * @throws Timeout error if a timout occurs
+ */
+async function ready(obj: object, msg?: string, timeout: number = DEFAULT_TIMEOUT, interval: number = DEFAULT_INTERVAL) {
+    const timestamp = Date.now();
+    while (!obj) {
+        if (Date.now() - timestamp > timeout) {
+            throw new Timeout(msg || 'Timeout waiting for object');
+        }
+        await delay(interval);  //NOSONAR
+    }
+}
 /**
  * Executes a promise with retries
  * @param promise the promise to be retried if it is rejected
@@ -97,8 +212,8 @@ async function retryPromise(promise: Promise<any>, retries: number = DEFAULT_RET
             /* Retry after delay */
             if (counter > 0) {
                 return delay(delaytime)
-                .then(retryPromise.bind(null, promise, retries, delaytime, listener, (counter - 1), errors))
-                .then(resolve)
+                .then(retryPromise.bind(null, promise, retries, delaytime, listener, (counter - 1), errors))    //NOSONAR
+                .then(resolve)  //NOSONAR
                 .catch(reject);
             }
             return reject(new Failed(`Failed after ${retries} retries`, errors, retries));
@@ -136,5 +251,5 @@ async function readStream(stream: ReadableStream, consumer: StreamConsumer, coun
         await consumer(data, ...args);
         counter++
     }
-    return counter;
+    return +counter;
 }

@@ -22,7 +22,7 @@ import testVector from '../lib/data/t-blockchain-data.json' with { type: 'json' 
 const BCNAME = bcConfig.testchain.name;
 
 /* TEST SCRIPT */
-testCase('Test case 432: Main blockchain listener functionality', function() {
+testCase('Test Case 432: Main blockchain listener functionality', function() {
     let state;
     let listener;
     const logger = WfLogger.getInstance();
@@ -42,7 +42,6 @@ testCase('Test case 432: Main blockchain listener functionality', function() {
             await testchain.initialize(bcConfig[BCNAME]);
             listener = WfBlockListener.init(testchain);
             strictEqual(listener.blockchain, BCNAME);
-            return;
         });
     });
     testCase('Listening and block iterations', function() {
@@ -52,25 +51,21 @@ testCase('Test case 432: Main blockchain listener functionality', function() {
             if (!testchain.isConnected()) {
                 rejects(() => listener.start(), WfRuntimeError);
             }
-            return;
         });
         assertion(' 2b. should start listener after blockchain has been connected', async function() {
             /* Connect blockchain and start listener */
             strictEqual(await testchain.connect(), true);
             strictEqual(await listener.start(), true);
-            return;
         });
         assertion(' 2c. should have discovered all Whiteflag messages', async function() {
             const LISTENTIME = bcConfig.testchain.blockIntervalTime * (testVector.blocks.length + 1);
             const SLOW = 100 + LISTENTIME * 2;
             this.slow(SLOW); await delay(LISTENTIME); // Wait until all blocks are created and processed
             strictEqual(listener.messageCount(), testVector.messages);
-            return;
         });
         assertion(' 2d. should stop listener', async function() {
             strictEqual(listener.stop(), true);
             strictEqual(listener.isListening(), false);
-            return;
         });
     });
 });

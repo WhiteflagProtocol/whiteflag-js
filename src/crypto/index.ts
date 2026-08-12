@@ -1,7 +1,7 @@
 'use strict';
 /**
  * @module crypto
- * @summary Whiteflag JS cryptographic classes and functions
+ * @summary Whiteflag JS cryptographic package
  * @document docs/md/packages.md
  * @remarks This package provides cryptographic functions for other Whiteflag
  * packages.Therefore, it should normally not be necessary to add this package

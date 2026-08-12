@@ -1,6 +1,6 @@
 /**
  * @module util
- * @summary Whiteflag JS utility classes and functions
+ * @summary Whiteflag JS utility package
  * @document docs/md/packages.md
  * @remarks This package provides common utilities for other Whiteflag
  * packages. These utilities include common data conversions, generic
@@ -10,6 +10,7 @@
  */
 export * from './lib/arrays.ts';
 export * from './lib/binary.ts';
+export * from './lib/checks.ts';
 export * from './lib/data.ts';
 export * from './lib/encoding.ts';
 export * from './lib/jws.ts';

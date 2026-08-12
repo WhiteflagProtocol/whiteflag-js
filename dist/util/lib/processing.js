@@ -1,13 +1,17 @@
 'use strict';
-export { Failed, Timeout, ignore, delay, retryPromise, timeoutPromise, readStream };
+export { Failed, Timeout, FunctionChain, ignore, delay, ready, retryPromise, timeoutPromise, readStream };
 const DEFAULT_RETRIES = 2;
+const DEFAULT_INTERVAL = 50;
 const DEFAULT_TIMEOUT = 1000;
 class Failed extends AggregateError {
-    retries;
+    #retries;
     constructor(message, errors, retries) {
         super(errors, message);
         this.name = this.constructor.name;
-        this.retries = retries;
+        this.#retries = retries;
+    }
+    get retries() {
+        return +this.#retries;
     }
 }
 class Timeout extends Error {
@@ -16,11 +20,50 @@ class Timeout extends Error {
         this.name = this.constructor.name;
     }
 }
-function ignore(...args) { }
+class FunctionChain {
+    #functions = new Set();
+    static create() {
+        return new this();
+    }
+    get size() {
+        return +this.#functions.size;
+    }
+    add(fn) {
+        this.#functions.add(fn);
+        return this;
+    }
+    includes(fn) {
+        return this.#functions.has(fn);
+    }
+    remove(fn) {
+        this.#functions.delete(fn);
+        return this;
+    }
+    async execute(data, args = []) {
+        let result = data;
+        for (const fn of this.#functions) {
+            const output = await fn(result, ...args);
+            if (output === undefined)
+                return;
+            result = output;
+        }
+        return result;
+    }
+}
+function ignore(...args) { return; }
 async function delay(timeout = DEFAULT_TIMEOUT) {
     return new Promise((resolve) => {
         setTimeout(resolve, timeout);
     });
+}
+async function ready(obj, msg, timeout = DEFAULT_TIMEOUT, interval = DEFAULT_INTERVAL) {
+    const timestamp = Date.now();
+    while (!obj) {
+        if (Date.now() - timestamp > timeout) {
+            throw new Timeout(msg || 'Timeout waiting for object');
+        }
+        await delay(interval);
+    }
 }
 async function retryPromise(promise, retries = DEFAULT_RETRIES, delaytime = DEFAULT_TIMEOUT, listener, counter, errors) {
     counter ??= retries;
@@ -57,5 +100,5 @@ async function readStream(stream, consumer, counter = 0, ...args) {
         await consumer(data, ...args);
         counter++;
     }
-    return counter;
+    return +counter;
 }

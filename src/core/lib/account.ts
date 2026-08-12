@@ -9,7 +9,7 @@ export {
 };
 
 /* Dependencies */
-import { Address, Blockchain, WfKeyType, WfRuntimeError, WfErrorCode, handleError, WfProtocolError } from '@whiteflagprotocol/common';
+import { Address, Blockchain, WfKeyType, WfRuntimeError, WfErrorCode, handleError, WfProtocolError, TransactionHash } from '@whiteflagprotocol/common';
 import { KeyStoreAccess, KeyId, generateEcdhRawKeyPair, deriveEcdhRawSecret, getWfKeyId } from '@whiteflagprotocol/crypto';
 import { ByteArray, Base64, DataItem, Hex, Json, Serializable } from '@whiteflagprotocol/util';
 import { b64ToStr, jsonToObj, hexToU8a, u8aToHex } from '@whiteflagprotocol/util';
@@ -19,7 +19,7 @@ const wfKeystore = KeyStoreAccess.getInstance();
 
 /* MODULE DECLARATIONS */
 /**
- * Whiteflag account data structure as used by the `WfOriginator` class
+ * Whiteflag account data structure as used by the `WfAccount` class
  */
 interface WfAccountData extends Serializable {
     /** The name identifying the blockchain of the account */
@@ -32,8 +32,16 @@ interface WfAccountData extends Serializable {
     readonly publicKey?: Hex;
     /** The identifier of the private key of the account */
     readonly privateKeyId?: KeyId;
+    /** Indicates whether the account is authenticated */
+    authMessages: TransactionHash[];
     /** The balance of the account */
     balance?: number;
+    /** The identifier of the pre-sahered encryption
+     *  key of the originator */
+    pskId?: KeyId;
+    /** The identifier of the pre-shared secret for
+     *  authentication of the originator */
+    pssId?: KeyId;
     /** The identifier of the private ECDH key for encryption key negotiation */
     privateCryptoEcdhKeyId?: KeyId;
     /** The public ECDH key for encryption key negotiation */
@@ -77,6 +85,33 @@ class WfAccount extends DataItem<WfAccountData> {
         super(data, data.address, ddat);
         this.#data = super.getDataReference(ddat) as WfAccountData;
     }
+
+    /* PUBLIC PROPERTY GETTERS */
+    /**
+     * Indicates if this is an own account, i.e. if it holds a private key
+     */
+    get self(): boolean {
+        return !!this.#data.privateKeyId;
+    }
+    /**
+     * The blockchain address of the account
+     */
+    get address(): Address {
+        return this.#data.address;
+    }
+    /**
+     * The blockchain name of the account
+     */
+    get blockchain(): string {
+        return this.#data.blockchain;
+    }
+    /**
+     * Indicates if the account has at least one valid authentication message
+     */
+    get authenticated(): boolean {
+        return (this.#data.authMessages.length > 0);
+    }
+
     /* STATIC FACTORY METHODS */
     /**
      * Deserializes the blockchain account data
@@ -131,7 +166,8 @@ class WfAccount extends DataItem<WfAccountData> {
             account = new WfAccount({
                 blockchain: blockchain.name,
                 address: address,
-                binAddress: u8aToHex(binAddress)
+                binAddress: u8aToHex(binAddress),
+                authMessages: []
             });
         } catch(err) {
             return handleError(err, 'Cannot create account from address', WfErrorCode.ACCOUNT);
@@ -153,7 +189,8 @@ class WfAccount extends DataItem<WfAccountData> {
                 blockchain: blockchain.name,
                 address: address,
                 binAddress: u8aToHex(binAddress),
-                publicKey: u8aToHex(publicKey)
+                publicKey: u8aToHex(publicKey),
+                authMessages: []
             });
         } catch(err) {
             return handleError(err, 'Cannot create account from public key', WfErrorCode.ACCOUNT);
@@ -188,7 +225,8 @@ class WfAccount extends DataItem<WfAccountData> {
                 address: address,
                 binAddress: u8aToHex(binAddress),
                 publicKey: u8aToHex(publicKey),
-                privateKeyId: privateKeyId
+                privateKeyId: privateKeyId,
+                authMessages: []
             });
         } catch(err) {
             return handleError(err, 'Cannot create new account', WfErrorCode.ACCOUNT);
@@ -202,7 +240,7 @@ class WfAccount extends DataItem<WfAccountData> {
      * @returns `true` if the account has a private key, else `false`
      */
     public isSelf(): boolean {
-        return !!this.#data?.privateKeyId;
+        return !!this.#data.privateKeyId;
     }
     /**
      * Provides the blockchain name of the account
@@ -230,7 +268,7 @@ class WfAccount extends DataItem<WfAccountData> {
      * @returns a byte array with the private key, or `null` if the public key is unknown
      */
     public getPublicKey(): ByteArray | null {
-        if (!this.#data?.publicKey) return null;
+        if (!this.#data.publicKey) return null;
         return hexToU8a(this.#data.publicKey);
     }
     /**
@@ -238,7 +276,7 @@ class WfAccount extends DataItem<WfAccountData> {
      * @returns a byte array with the private key, or `null` if no private key available
      */
     public async getPrivateKey(): Promise<ByteArray | null> {
-        if (!this.#data?.privateKeyId) return null;
+        if (!this.#data.privateKeyId) return null;
         return wfKeystore.getKey(this.#data.privateKeyId);
     }
     /**
@@ -254,11 +292,11 @@ class WfAccount extends DataItem<WfAccountData> {
         if (!this.isSelf()) throw new WfProtocolError('Can only negotiate cryptogtaphic keys for own accounts', null, WfErrorCode.ACCOUNT);
 
         /* Check own ECDH key pair */
-        const publicKey = account.getPublicCryptoEcdhKey();
+        const publicKey = account.getCryptoEcdhPubKey();
         if (!publicKey) throw new WfProtocolError('Other account does not have an ECDH public key for cryptogtaphic key negotiation', null, WfErrorCode.ACCOUNT);
 
         /* Check public ECDH key of other account */
-        const privateKey = await wfKeystore.getKey(this.#data?.privateCryptoEcdhKeyId || null);
+        const privateKey = await wfKeystore.getKey(this.#data.privateCryptoEcdhKeyId || null);
         if (!privateKey) throw new WfProtocolError('No ECDH private key available for cryptogtaphic key negotiation', null, WfErrorCode.ACCOUNT);
 
         /* Derive secret */
@@ -274,14 +312,14 @@ class WfAccount extends DataItem<WfAccountData> {
      * to derive the actual authentication token from this secret.
      */
     public async deriveAuthSharedSecret(account: WfAccount): Promise<ByteArray> {
-        if (!this.isSelf()) throw new WfProtocolError('Can only negotiate  authentication secret for own accounts', null, WfErrorCode.ACCOUNT);
+        if (!this.isSelf()) throw new WfProtocolError('Can only negotiate authentication secret for own accounts', null, WfErrorCode.ACCOUNT);
 
         /* Check own ECDH key pair */
-        const publicKey = account.getPublicAuthEcdhKey();
+        const publicKey = account.getAuthEcdhPubKey();
         if (!publicKey) throw new WfProtocolError('Other account does not have an ECDH public key for  authentication secret negotiation', null, WfErrorCode.ACCOUNT);
 
         /* Check public ECDH key of other account */
-        const privateKey = await wfKeystore.getKey(this.#data?.privateAuthEcdhKeyId || null);
+        const privateKey = await wfKeystore.getKey(this.#data.privateAuthEcdhKeyId || null);
         if (!privateKey) throw new WfProtocolError('No ECDH private key available for  authentication secret negotiation', null, WfErrorCode.ACCOUNT);
 
         /* Derive secret */
@@ -328,7 +366,7 @@ class WfAccount extends DataItem<WfAccountData> {
      * @wfreference 5.2.2 Encryption Key and Authentication Token Negotiation
      * @remarks An ECDH public key may only be set for other accounts
      */
-    public setPublicCryptoEcdhKey(ecdhPublicKey: Hex): this {
+    public setCryptoEcdhPubKey(ecdhPublicKey: Hex): this {
         if (this.isSelf()) throw new WfProtocolError('Can only set ECDH public for other accounts', null, WfErrorCode.ACCOUNT);
         this.#data.publicCryptoEcdhKey = ecdhPublicKey;
         return this;
@@ -338,8 +376,8 @@ class WfAccount extends DataItem<WfAccountData> {
      * @returns the hexedecimal public ECDH key, or `null` if not available
      * @wfreference 5.2.2 Encryption Key and Authentication Token Negotiation
      */
-    public getPublicCryptoEcdhKey(): ByteArray | null {
-        if (!this.#data?.publicCryptoEcdhKey) return null;
+    public getCryptoEcdhPubKey(): ByteArray | null {
+        if (!this.#data.publicCryptoEcdhKey) return null;
         return hexToU8a(this.#data.publicCryptoEcdhKey);
     }
     /**
@@ -349,7 +387,7 @@ class WfAccount extends DataItem<WfAccountData> {
      * @wfreference 5.2.2 Encryption Key and Authentication Token Negotiation
      * @remarks An ECDH public key may only be set for other accounts
      */
-    public setPublicAuthEcdhKey(ecdhPublicKey: Hex): this {
+    public setAuthEcdhPubKey(ecdhPublicKey: Hex): this {
         if (this.isSelf()) throw new WfProtocolError('Can only set ECDH public for other accounts', null, WfErrorCode.ACCOUNT);
         this.#data.publicAuthEcdhKey = ecdhPublicKey;
         return this;
@@ -359,8 +397,8 @@ class WfAccount extends DataItem<WfAccountData> {
      * @returns the hexedecimal public ECDH key, or `null` if not available
      * @wfreference 5.2.2 Encryption Key and Authentication Token Negotiation
      */
-    public getPublicAuthEcdhKey(): ByteArray | null {
-        if (!this.#data?.publicAuthEcdhKey) return null;
+    public getAuthEcdhPubKey(): ByteArray | null {
+        if (!this.#data.publicAuthEcdhKey) return null;
         return hexToU8a(this.#data.publicAuthEcdhKey);
     }
 }

@@ -4,6 +4,7 @@
  * @summary Whiteflag JS cryptographic keystore module
  */
 export {
+    KeyId,
     KeyStoreCtrl,
     KeyStoreAccess,
     getWfKeyId
@@ -14,7 +15,7 @@ import { WfKeyType, WfRuntimeError, handleError } from '@whiteflagprotocol/commo
 import { ByteArray, Base64url, isBase64u, isByteArray, Mutex } from '@whiteflagprotocol/util';
 import { b64uToU8a, hexToU8a, mapToU8a, strToU8a, u8aToB64u, u8aToMap } from '@whiteflagprotocol/util';
 
-/* Module imports */
+/* Package modules */
 import { hash, hkdf } from './hash.ts';
 import {
     EncryptedData,
@@ -45,7 +46,7 @@ let _mutex: Mutex = new Mutex();
 
 /* MODULE DECLARATIONS */
 /** A unique value to identify a key in the keystore */
-export type KeyId = Base64url;
+type KeyId = Base64url;
 
 /**
  * The keystore access control to import and export cryptographic keys and secrets
@@ -60,10 +61,11 @@ export type KeyId = Base64url;
  * of encrypted keys are possible.
  */
 class KeyStoreCtrl {
+    /* CLASS PROPERTIES */
     /** Singleton instantiation token */
     static readonly #sit: Symbol = Symbol('KeyStoreCtrl');
     /** Property to keep a single instance of the class */
-    static #instance: KeyStoreCtrl;
+    static #instance: KeyStoreCtrl; // NOSONAR typescript:S1444
 
     /* CONSTRUCTOR AND STATIC FACTORY METHODS */
     /**
@@ -150,9 +152,7 @@ class KeyStoreCtrl {
             /* Upsert keys from imported keystore */
             const batch: Promise<boolean>[] = [];
             for (const [kid, ekdo] of keyStore) {
-                const kek = await generateKEK(kid);
-                const rawKey = await decryptData(kek, ekdo);
-                batch.push(upsertKey(kid, rawKey));
+                batch.push(importKey(kid, ekdo));
             }
             results = await Promise.all(batch);
         } catch(err) {
@@ -161,7 +161,7 @@ class KeyStoreCtrl {
             _mutex.unlock();
         }
         /* Return success */
-        return results.every(result => result);
+        return results.every(Boolean);
     }
     /**
      * Exports the encrypted serialized keystore data
@@ -192,10 +192,11 @@ class KeyStoreCtrl {
  * Therefore it is not part of the main programming interface.
  */
 class KeyStoreAccess {
+    /* CLASS PROPERTIES */
     /** Singleton instantiation token */
     static readonly #sit: Symbol = Symbol('KeyStoreAccess');
     /** Property to keep a single instance of the class */
-    static #instance: KeyStoreAccess;
+    static #instance: KeyStoreAccess;   // NOSONAR typescript:S1444
 
     /* CONSTRUCTOR AND STATIC FACTORY METHODS */
     /**
@@ -260,7 +261,7 @@ class KeyStoreAccess {
     public async removeKey(kid: KeyId): Promise<boolean> {
         try {
             await _mutex.track();
-            return await removeKey(kid);
+            return removeKey(kid);
         } finally {
             _mutex.untrack();
         }
@@ -296,7 +297,7 @@ async function generateMEK(mek: ByteArray): Promise<ByteArray> {
 /**
  * Generates the key encryption key
  * @private
- * @param kid the key identifier
+ * @param kid the unique base64url key identifier
  * @param mek the master encryption key
  * @returns the key encryption key object
  */
@@ -305,7 +306,20 @@ async function generateKEK(kid: KeyId, mek: ByteArray = _masterKey): Promise<Cry
     return generateDEK(mek, info, KEK_SALT);
 }
 /**
+ * Imports an encrypted key
+ * @private
+ * @param kid the unique base64url key identifier
+ * @param ekdo the encrypted key to import
+ * @returns `true` if succesfull, else `false`
+ */
+async function importKey(kid: KeyId, ekdo: EncryptedData): Promise<boolean> {
+    const kek = await generateKEK(kid);
+    const rawKey = await decryptData(kek, ekdo);
+    return upsertKey(kid, rawKey);
+}
+/**
  * Gets a key from the keystore
+ * @private
  * @param kid the unique base64url key identifier
  * @returns the binary raw key from the keystore, or `null` if no key
  */
@@ -321,6 +335,7 @@ async function getKey(kid: KeyId): Promise<ByteArray | null> {
 }
 /**
  * Upserts a key in the keystore
+ * @private
  * @param kid the unique base64url key identifier
  * @param key the binary raw key to be stored in the keystore
  * @returns `true` if succesfull, else `false`
@@ -341,10 +356,11 @@ async function upsertKey(kid: KeyId, key: ByteArray): Promise<boolean> {
 }
 /**
  * Removes a key from the keystore
+ * @private
  * @param kid the unique key identifier to be remnoved
  * @returns `true` if succesfull, else `false`
  */
-async function removeKey(kid: KeyId): Promise<boolean> {
+function removeKey(kid: KeyId): boolean {
     /* Check key id and delete key */
     const id = checkKeyId(kid);
     return _keyStore.delete(id);
@@ -355,19 +371,32 @@ async function removeKey(kid: KeyId): Promise<boolean> {
  * @param mek the new master encryptipn key
  * @returns a new keystore
  */
-async function recryptData(newMek: ByteArray): Promise<Map<KeyId,EncryptedData>> {
-    let keyStore: Map<KeyId,EncryptedData> = new Map();
+async function recryptData(mek: ByteArray): Promise<Map<KeyId,EncryptedData>> {
+    const batch: Promise<[KeyId, EncryptedData]>[] = [];    
     for (const [kid, ekdo] of _keyStore) {
-        const currentKek = await generateKEK(kid);
-        const rawKey = await decryptData(currentKek, ekdo);
-        const newKek = await generateKEK(kid, newMek);
-        const newEkdo = await encryptData(newKek, rawKey);
-        keyStore.set(kid, newEkdo);
+        batch.push(recryptKey(mek, kid, ekdo));
     }
-    return keyStore;
+    const results = await Promise.all(batch);
+    return new Map(results);
+}
+/**
+ * Recrypts an encrypted key
+ * @private
+ * @param mek the new master encryptipn key
+ * @param kid the unique base64url key identifier
+ * @param ekdo the encrypted key to import
+ * @returns `true` if succesfull, else `false`
+ */
+async function recryptKey(mek: ByteArray, kid: KeyId, ekdo: EncryptedData): Promise<[KeyId, EncryptedData]> {
+    const oldKek = await generateKEK(kid);
+    const rawKey = await decryptData(oldKek, ekdo);
+    const newKek = await generateKEK(kid, mek);
+    const newEkdo = await encryptData(newKek, rawKey);
+    return [kid, newEkdo];
 }
 /**
  * Checks if the key identifier is base64url encoded
+ * @private
  * @param kid the key identifier
  * @returns the base64url encoded key identifier
  * @throws if the key identifier is not base64url encoded

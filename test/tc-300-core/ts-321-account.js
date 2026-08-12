@@ -24,7 +24,7 @@ import { WfAccount } from '@whiteflagprotocol/core';
 import testVector from './data/tv-321-account.json' with { type: 'json' };
 
 /* TEST SCRIPT */
-testCase('Test case 321: Core account module', function() {
+testCase('Test Case 321: Core account module', function() {
     let accountX;
     let accountA;
     let accountB;
@@ -51,18 +51,18 @@ testCase('Test case 321: Core account module', function() {
     });
     testCase('Shared encryption secret negotiation', function() {
         assertion(' 2a. should return null if no ECDH keys available', async function() {
-            strictEqual(accountX.getPublicCryptoEcdhKey(), null);
-            strictEqual(accountA.getPublicCryptoEcdhKey(), null);
-            strictEqual(accountB.getPublicCryptoEcdhKey(), null);
+            strictEqual(accountX.getCryptoEcdhPubKey(), null);
+            strictEqual(accountA.getCryptoEcdhPubKey(), null);
+            strictEqual(accountB.getCryptoEcdhPubKey(), null);
         });
         assertion(' 2b. should correctly generate ECDH key pair', async function() {
             await accountX.generateCryptoEcdhKeys();
         });
         assertion(' 2c. should correctly store ECDH public key', async function() {
             rejects(async () => await accountA.generateCryptoEcdhKeys(), WfProtocolError);
-            await accountA.setPublicCryptoEcdhKey(testVector['1'].ecdhCryptoPubKey);
+            await accountA.setCryptoEcdhPubKey(testVector['1'].ecdhCryptoPubKey);
             rejects(async () => await accountB.generateCryptoEcdhKeys(), WfProtocolError);
-            await accountB.setPublicCryptoEcdhKey(testVector['2'].ecdhCryptoPubKey);
+            await accountB.setCryptoEcdhPubKey(testVector['2'].ecdhCryptoPubKey);
         });
         assertion(' 2d. should correctly derive shared encryption secret', async function() {
             const secretA = await accountX.deriveCryptoSharedSecret(accountA);
@@ -75,18 +75,18 @@ testCase('Test case 321: Core account module', function() {
     });
     testCase('Shared authentication secret negotiation', function() {
         assertion(' 3a. should return null if no ECDH keys available', async function() {
-            strictEqual(accountX.getPublicAuthEcdhKey(), null);
-            strictEqual(accountA.getPublicAuthEcdhKey(), null);
-            strictEqual(accountB.getPublicAuthEcdhKey(), null);
+            strictEqual(accountX.getAuthEcdhPubKey(), null);
+            strictEqual(accountA.getAuthEcdhPubKey(), null);
+            strictEqual(accountB.getAuthEcdhPubKey(), null);
         });
         assertion(' 3b. should correctly generate ECDH key pair', async function() {
             await accountX.generateAuthEcdhKeys();
         });
         assertion(' 3c. should correctly store ECDH public key', async function() {
             rejects(async () => await accountA.generateAuthEcdhKeys(), WfProtocolError);
-            await accountA.setPublicAuthEcdhKey(testVector['1'].ecdhAuthPubKey);
+            await accountA.setAuthEcdhPubKey(testVector['1'].ecdhAuthPubKey);
             rejects(async () => await accountB.generateAuthEcdhKeys(), WfProtocolError);
-            await accountB.setPublicAuthEcdhKey(testVector['2'].ecdhAuthPubKey);
+            await accountB.setAuthEcdhPubKey(testVector['2'].ecdhAuthPubKey);
         });
         assertion(' 3d. should correctly derive shared authentication secret', async function() {
             const secretA = await accountX.deriveAuthSharedSecret(accountA);

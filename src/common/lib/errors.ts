@@ -7,12 +7,16 @@ export {
     WfErrorCode,
     WfProtocolError,
     WfRuntimeError,
+    ErrorReasons,
     handleError,
     noNumber,
     noString
 };
 
 /* MODULE DECLARATIONS */
+/** Underlying error(s) causing an error */
+type ErrorReasons = Error | string[] | string | null;
+
 /**
  * Defines Whiteflag protocol error types
  */
@@ -24,7 +28,7 @@ enum WfErrorCode {
     /** Whiteflag account error */
     ACCOUNT = 'WF_ACCOUNT_ERROR',
     /** Incorrect or missing Whiteflag message meta data */
-    METAHEADER = 'WF_METAHEADER_ERROR',
+    METADATA = 'WF_METADATA_ERROR',
     /** Whiteflag message format error */
     FORMAT = 'WF_FORMAT_ERROR',
     /** Whiteflag message reference error */
@@ -46,11 +50,10 @@ enum WfErrorCode {
  */
 class WfProtocolError extends Error {
     /* CLASS PROPERTIES */
-
     /** The Whiteflag protocol error code */
-    public code: string;
+    readonly #code: WfErrorCode;
     /** Underlying causes of the error */
-    public causes: string[] = [];
+    readonly #causes: string[] = [];
 
     /**
      * Constructs Whiteflag protocol errors
@@ -58,7 +61,7 @@ class WfProtocolError extends Error {
      * @param reasons underlying error(s) causing this error
      * @param code the code identifying the Whiteflag error type
      */
-    constructor(message: string, reasons?: Error | Array<string> | string | null, code: WfErrorCode = WfErrorCode.GENERIC) {
+    constructor(message: string, reasons?: ErrorReasons, code: WfErrorCode = WfErrorCode.GENERIC) {
         /* Call parent constructor and set properties */
         if (reasons && reasons instanceof Error) {
             super(message, { cause: reasons });
@@ -66,8 +69,22 @@ class WfProtocolError extends Error {
             super(message);
         }
         this.name = this.constructor.name;
-        this.code = code;
-        this.causes = processReasons(reasons);
+        this.#code = code;
+        this.#causes = processReasons(reasons);
+    }
+
+    /* PUBLIC PROPERTY GETTERS */
+    /**
+     * The protocol error code
+     */
+    get code(): WfErrorCode {
+        return this.#code;
+    }
+    /**
+     * The causes of the error
+     */
+    get causes(): string[] {
+        return [...this.#causes];
     }
 }
 /**
@@ -80,16 +97,15 @@ class WfProtocolError extends Error {
  */
 class WfRuntimeError extends Error {
     /* CLASS PROPERTIES */
-
     /** Underlying causes of the error */
-    public causes: string[] = [];
+    readonly #causes: string[] = [];
     
     /**
      * Constructs Whiteflag JS runtime errors
      * @param message a human readable error message
      * @param reasons underlying error(s) causing this error
      */
-    constructor(message: string, reasons?: Error | Array<string> | string | null) {
+    constructor(message: string, reasons?: ErrorReasons) {
         /* Call parent constructor and set properties */
         if (reasons && reasons instanceof Error) {
             super(message, { cause: reasons });
@@ -97,7 +113,15 @@ class WfRuntimeError extends Error {
             super(message);
         }
         this.name = this.constructor.name;
-        this.causes = processReasons(reasons);
+        this.#causes = processReasons(reasons);
+    }
+
+    /* PUBLIC PROPERTY GETTERS */
+    /**
+     * The causes of the error
+     */
+    get causes(): string[] {
+        return [...this.#causes];
     }
 }
 
@@ -112,7 +136,7 @@ class WfRuntimeError extends Error {
 function handleError(err: unknown, msg?: string, code?: WfErrorCode): any {
     /* Check error */
     let message = 'Unspecified error occured';
-    if (err instanceof Error) message = err?.message
+    if (err instanceof Error) message = err.message
     if (msg) message = `${msg}: ${message}`;
 
     /* Handle error according to type */
@@ -170,7 +194,7 @@ function noString(descr?: string): string {
  * @param reasons underlying error(s) causing this error
  * @returns a string array with the reasons
  */
-function processReasons(reasons?: Error | Array<string> | string | null) : string[] {
+function processReasons(reasons?: ErrorReasons) : string[] {
     if (!reasons) return [];
     if (Array.isArray(reasons)) return reasons;
     if (reasons instanceof Error) return [ reasons.message ];

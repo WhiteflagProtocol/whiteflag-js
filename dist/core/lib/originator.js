@@ -2,7 +2,7 @@
 export { WfOriginator };
 import { WfKeyType, WfRuntimeError } from '@whiteflagprotocol/common';
 import { KeyStoreAccess, getWfKeyId } from '@whiteflagprotocol/crypto';
-import { DataItem } from '@whiteflagprotocol/util';
+import { DataItem, u8aToHex } from '@whiteflagprotocol/util';
 import { b64ToStr, hexToU8a, jsonToObj } from '@whiteflagprotocol/util';
 const wfKeystore = KeyStoreAccess.getInstance();
 class WfOriginator extends DataItem {
@@ -11,6 +11,12 @@ class WfOriginator extends DataItem {
         const ddat = Symbol('WfOriginator');
         super(data, id, ddat);
         this.#data = super.getDataReference(ddat);
+    }
+    get name() {
+        return this.#data.name;
+    }
+    get accounts() {
+        return this.listAccounts();
     }
     static create(name) {
         return new this({
@@ -31,7 +37,7 @@ class WfOriginator extends DataItem {
         return this.#data.name = name;
     }
     getName() {
-        return this.#data?.name;
+        return this.#data.name;
     }
     addAccount(address) {
         if (this.ownsAccount(address)) {
@@ -46,9 +52,14 @@ class WfOriginator extends DataItem {
         return this.#data.accounts.includes(address);
     }
     async storePSK(psk) {
-        const secretId = await getWfKeyId(WfKeyType.ENCRYPT_PSK, this._id);
-        this.#data.pskId = await storeSecret(secretId, hexToU8a(psk));
+        const secretId = await getWfKeyId(WfKeyType.ENCRYPT_PSK, this.id);
+        this.#data.pskId = await storeSecret(secretId, psk);
         return !!this.#data.pskId;
+    }
+    async getPSK() {
+        if (!this.#data.pskId)
+            return null;
+        return await getSecret(this.#data.pskId);
     }
     async removePSK() {
         if (this.#data.pskId)
@@ -56,9 +67,14 @@ class WfOriginator extends DataItem {
         return false;
     }
     async storePSS(pss) {
-        const secretId = await getWfKeyId(WfKeyType.AUTH_PSS, this._id);
-        this.#data.pssId = await storeSecret(secretId, hexToU8a(pss));
+        const secretId = await getWfKeyId(WfKeyType.AUTH_PSS, this.id);
+        this.#data.pssId = await storeSecret(secretId, pss);
         return !!this.#data.pssId;
+    }
+    async getPSS() {
+        if (!this.#data.pssId)
+            return null;
+        return await getSecret(this.#data.pssId);
     }
     async removePSS() {
         if (this.#data.pssId)
@@ -68,11 +84,13 @@ class WfOriginator extends DataItem {
 }
 async function getSecret(secretId) {
     const secret = await wfKeystore.getKey(secretId);
-    return secret;
+    if (!secret)
+        return null;
+    return u8aToHex(secret);
 }
 async function storeSecret(secretId, secret) {
-    const stored = await wfKeystore.upsertKey(secretId, secret);
-    if (!stored)
+    const id = await wfKeystore.upsertKey(secretId, hexToU8a(secret));
+    if (!id)
         throw new WfRuntimeError('Key store did not store secret for the originator');
-    return stored;
+    return id;
 }

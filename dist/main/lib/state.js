@@ -1,12 +1,12 @@
 'use strict';
 export { WfState };
-import { WfRuntimeError, handleError, noString } from '@whiteflagprotocol/common';
+import { WfMsgField, WfRuntimeError, handleError, noString } from '@whiteflagprotocol/common';
 import { KeyStoreCtrl, generateDEK, encryptData, decryptData, hkdf } from '@whiteflagprotocol/crypto';
 import { DataCollection } from '@whiteflagprotocol/util';
-import { delay, objectHas, getPosixEpoch, hexToU8a, objToU8a, strToU8a, u8aToObj } from '@whiteflagprotocol/util';
+import { ready, objHas, getPosixEpoch, hexToU8a, objToU8a, strToU8a, u8aToObj } from '@whiteflagprotocol/util';
 import { WfBlockchainState } from "./blockchain.js";
 import { WfEvent, WfEventEmitter } from "./events.js";
-const DELAYTIME = 50;
+const TIMEOUT = 10000;
 const KEY_LENGTH = 32;
 const MEK_INFO = strToU8a('MEK-WfState');
 const MEK_SALT = hexToU8a('33a4cff8ca686550b82765ffaf69003b6be657aed9d97982790e9c334cc6cfbe');
@@ -17,9 +17,11 @@ let _masterKey;
 let _blockchains = DataCollection.create();
 let _originators = DataCollection.create();
 let _accounts = DataCollection.create();
+let _queue = DataCollection.create();
 class WfState {
     static #sit = Symbol('WfState');
     static #instance;
+    #ownAccounts = [];
     constructor(sit) {
         if (sit !== WfState.#sit) {
             throw new WfRuntimeError('Cannot directly instantiate Whiteflag state');
@@ -55,15 +57,18 @@ class WfState {
         return this.#instance;
     }
     static async readyInstance() {
-        while (!this.#instance)
-            await delay(DELAYTIME);
+        await ready(this.#instance, 'Timeout waiting for Whiteflag state to initialize', TIMEOUT);
         return this.#instance;
+    }
+    static isInitialized() {
+        return !!this.#instance;
     }
     async export(encrypt = true) {
         const batch = [
             exportCollection(_blockchains, encrypt, 'WfBlockchainState'),
             exportCollection(_originators, encrypt, 'WfOriginatorState'),
             exportCollection(_accounts, encrypt, 'WfAccountState'),
+            exportCollection(_queue, encrypt, 'WfMessageQueue'),
             wfKeystore.export()
         ];
         let data = [];
@@ -78,7 +83,8 @@ class WfState {
             blockchains: data[0],
             originators: data[1],
             accounts: data[2],
-            secrets: data[3]
+            queue: data[3],
+            secrets: data[4]
         };
     }
     hasBlockchain(blockchain) {
@@ -101,7 +107,18 @@ class WfState {
     getAccount(address) {
         return _accounts.retrieve(address);
     }
+    getOwnAccounts() {
+        if (this.#ownAccounts.length > 0)
+            return this.#ownAccounts;
+        for (const account of _accounts.items()) {
+            if (account.self)
+                this.#ownAccounts.push(account.address);
+        }
+        return this.#ownAccounts;
+    }
     upsertAccount(account) {
+        if (account.self)
+            this.#ownAccounts = [];
         return _accounts.upsert(account);
     }
     getOriginator(address) {
@@ -117,6 +134,38 @@ class WfState {
     upsertOriginator(originator) {
         return _originators.upsert(originator);
     }
+    putOnQueue(message) {
+        return _queue.upsert(message);
+    }
+    removeFromQueue(message) {
+        return this.removeFromQueueById(message.id);
+    }
+    removeFromQueueById(txHash) {
+        return _queue.remove(txHash);
+    }
+    getQueuedById(txHash) {
+        return _queue.retrieve(txHash);
+    }
+    getQueuedByRef(reference, type) {
+        const messages = [];
+        for (const message of _queue.items()) {
+            if (type && message.type !== type)
+                continue;
+            if (message.getHeaderField(WfMsgField.REFMSG) === reference) {
+                messages.push(message);
+            }
+        }
+        return messages;
+    }
+    getQueuedByType(type) {
+        const messages = [];
+        for (const message of _queue.items()) {
+            if (message.getHeaderField(WfMsgField.MSGCODE) === type) {
+                messages.push(message);
+            }
+        }
+        return messages;
+    }
 }
 async function setMasterKey(masterKey) {
     const rawKey = hexToU8a(masterKey);
@@ -130,17 +179,20 @@ async function generateMEK(mek) {
     return hkdf(mek, MEK_SALT, MEK_INFO, KEY_LENGTH);
 }
 async function importData(data) {
-    if (data?.blockchains) {
+    if (data.blockchains) {
         _blockchains = await importCollection(data.blockchains);
     }
-    if (data?.originators) {
+    if (data.originators) {
         _originators = await importCollection(data.originators);
     }
-    if (data?.accounts) {
+    if (data.accounts) {
         _accounts = await importCollection(data.accounts);
     }
-    if (data?.secrets) {
-        const success = await wfKeystore.import(data?.secrets);
+    if (data.queue) {
+        _queue = await importCollection(data.queue);
+    }
+    if (data.secrets) {
+        const success = await wfKeystore.import(data.secrets);
         if (!success)
             throw new Error('Could not import keystore data');
     }
@@ -148,7 +200,7 @@ async function importData(data) {
 }
 async function importCollection(data) {
     let collection;
-    if (objectHas(data, 'encrypted')) {
+    if (objHas(data, 'encrypted')) {
         collection = await decryptCollection(data);
     }
     else {

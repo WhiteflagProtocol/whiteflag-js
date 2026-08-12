@@ -1,7 +1,7 @@
 'use strict';
 /**
  * @module core
- * @summary Whiteflag JS core protocol functionality
+ * @summary Whiteflag JS core protocol package
  * @document docs/md/packages.md
  * @remarks This package provides the modules that define Whiteflag core
  * protocol features as specified in the Whiteflag standard. As such, this
@@ -32,8 +32,6 @@ export {
 export {
     WfCoreMessage,
     WfCoreMessageData,
-    WfMsgHeader,
-    WfMsgBody,
     isValidMessage,
     validateMessage,
     encryptMessage,

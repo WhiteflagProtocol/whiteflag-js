@@ -17,20 +17,22 @@ export {
 } from './lib/blockchain.ts';
 export {
     WfEvent,
-    WfEventData,
+    WfEvents,
     WfEventEmitter,
-    EventListener,
-    EventData
+    WfEventListener,
+    WfEventData,
+    WfEventDataType
 } from './lib/events.ts';
 export {
-    WfMessage,
-    WfMessageData,
-    WfMetaHeader,
-    WfMetaField
+    WfMessage
 } from './lib/message.ts';
 export {
     WfNetwork
 } from './lib/network.ts';
+export {
+    WfProtocol,
+    WfProcessingRule
+} from './lib/protocol.ts';
 export {
     WfState,
     WfStateData
@@ -42,6 +44,9 @@ export {
     TransactionData,
     WfVersion,
     WfMsgType,
+    WfMessageData,
+    WfMetaHeader,
+    WfMetaField,
     WfRuntimeError,
     WfProtocolError,
     WfErrorCode,
